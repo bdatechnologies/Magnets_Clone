@@ -1,18 +1,22 @@
 # =============================================================================
-# Funnels Help Center Knowledge Base
-# Extracted and structured from components/dashboard/HelpCenterContent.tsx
+# Funnels Complete Website Knowledge Base
+# Extracted from the Funnels codebase (Help Center, Dashboard, Pricing, AI,
+# Locked PDF, Templates, Integrations, Auth, and Support)
 # Ready for Chatbots, AI Agents, Semantic Search & RAG
 # =============================================================================
 
-version: '1.0'
+version: '2.0'
 project: 'Funnels'
-total_topics: 24
+website: 'https://funnels.co.in'
+support_email: 'info@bdatechnologies.com'
+total_topics: 34
 categories:
   - LEARN
   - BUILD
   - SET UP
   - CONNECTIONS
   - MANAGE
+  - PRICING & TRIAL
 
 topics:
   - id: "what-is-a-funnel"
@@ -614,6 +618,220 @@ topics:
       - "Usage & Limits: Monitor active plan metrics in real-time — total leads captured, asset storage usage, and sequence limits."
       - "Permanent Deletion Warning: Deleting an account permanently wipes all funnels, leads, domains, and integrations. Requires entering your password and the confirmation word 'DELETE'."
     source: "components/dashboard/HelpCenterContent.tsx"
+
+  - id: "pricing-and-free-trial"
+    topic: "Pricing, 14-day free trial, and Pro plan"
+    category: "PRICING & TRIAL"
+    badge: "PLANS & BILLING"
+    questions:
+      - "What is the pricing for Funnels?"
+      - "How long is the free trial?"
+      - "Funnels ka price kya hai?"
+      - "free trial kitne din ka hai?"
+      - "How much does Pro cost per month?"
+      - "What payment methods are supported?"
+      - "Do you have promo codes or coupons?"
+      - "What happens when my free trial expires?"
+    answer: >
+      Funnels starts with a 14-day free trial with full access to create and publish funnels, upload and host locked PDFs, capture leads, send delivery emails, use the AI page generator, and host on yourname.funnels.app.
+      After the 14-day trial, the Pro monthly plan is ₹299/month in India (or $5/month globally), billed via Chargebee (supporting UPI, NetBanking, and Cards) with promo/coupon code support at checkout.
+    details:
+      - "Free Trial: 14 days of full access (`TRIAL_DAYS = 14`), no credit card required to start."
+      - "Pro Monthly Plan: ₹299/month (India) / $5/month (Global). Supports promo codes at `/checkout`."
+      - "Custom Domain Lifetime Option: ₹4,999 (India) / $69 (Global) one-time lifetime access option shown on the pricing page."
+      - "Grace Periods: If a payment fails during renewal, Pro access remains active for a 7-day payment grace period while retries occur. If a trial or subscription expires, the dashboard locks while public landing pages, lead capture, and email sequences remain live for a 7-day grace period."
+      - "Cancellation: Subscriptions can be cancelled anytime; access continues through the end of the current paid period."
+    source: "lib/subscription.ts, components/landing/pricing.tsx, app/checkout/page.tsx"
+
+  - id: "locked-pdf-gate"
+    topic: "Locked PDFs and OTP email verification gate"
+    category: "BUILD"
+    badge: "GATED PDF VIEWER"
+    questions:
+      - "What is Locked PDF?"
+      - "How does Locked PDF work?"
+      - "locked pdf kya hota hai?"
+      - "PDF ko email OTP se lock kaise karein?"
+      - "How do visitors unlock a locked PDF?"
+      - "Can I customize the Locked PDF unlock popup?"
+      - "How long is the PDF OTP code valid?"
+    answer: >
+      Locked PDF lets you gate any PDF behind an email verification popup so visitors must verify their email with a 6-digit OTP code before viewing or downloading it in the built-in PDF viewer (`/pdf-viewer/[magnetId]`).
+    steps:
+      - step: 1
+        title: "Create a Locked PDF funnel"
+        description: "Open 'Locked PDF' from the dashboard sidebar, upload your PDF, and configure the gated landing page."
+      - step: 2
+        title: "Visitor requests access"
+        description: "On your branded public link (`/<username>/<slug>`), the visitor enters their name and email address."
+      - step: 3
+        title: "6-digit OTP verification"
+        description: "Funnels emails a 6-digit verification code (valid for 10 minutes) from your connected Gmail, custom SMTP, or default sender."
+      - step: 4
+        title: "Unlock & track"
+        description: "Once the visitor enters the code, the PDF unlocks immediately, the lead is saved, and you can track views, unlocks, and conversion rate."
+    details:
+      - "Customizable Gate Copy: In Templates/Brand settings, customize the unlock popup headline, subtext, button text, code screen copy, resend text, and whether to show your brand bar."
+    source: "app/dashboard/locked-pdf/page.tsx, app/api/pdf-gate/send-code/route.ts"
+
+  - id: "ai-features"
+    topic: "AI funnel generator, title optimizer, and lead scoring"
+    category: "BUILD"
+    badge: "AI ASSISTANT"
+    questions:
+      - "Does Funnels have AI features?"
+      - "How does the AI funnel generator work?"
+      - "AI se funnel kaise banayein?"
+      - "Can AI write my landing page and emails?"
+      - "What is AI lead scoring?"
+      - "AI title suggestions kaise milte hain?"
+    answer: >
+      Funnels includes built-in AI tools powered by Google Gemini to generate complete funnels from a short prompt, suggest high-converting titles, personalize deliverables, and score lead quality automatically.
+    details:
+      - "AI Funnel / Lead Magnet Generator (`/api/ai/generate-magnet`): Enter your topic, target audience, format (e.g., Checklist, Video, Guide), and tone to generate a page name, headline, subheadline, CTA button text, benefit bullets, deliverable Markdown outline, accent color, and delivery/follow-up emails."
+      - "AI Title Optimizer (`/api/ai/optimize`): Generates alternative high-converting funnel titles based on your topic."
+      - "AI Lead Quality Scoring: Automatically scores leads from 0 to 100 into Hot Prospect, Warm Lead, or Standard Lead based on corporate vs. personal email domain, full name, and engagement."
+      - "AI Deliverable Personalization (`/api/ai/personalize-deliverable`): Tailors resource deliverables for individual subscribers."
+    source: "app/api/ai/generate-magnet/route.ts, app/api/ai/optimize/route.ts, app/api/ai/personalize-deliverable/route.ts"
+
+  - id: "templates-and-themes"
+    topic: "Funnel templates, light/dark themes, and branding"
+    category: "BUILD"
+    badge: "DESIGN & THEMING"
+    questions:
+      - "How many templates does Funnels have?"
+      - "How do I switch funnel templates?"
+      - "templates kaise change karein?"
+      - "Does Funnels support dark mode and light mode?"
+      - "How do I customize highlight intensity and theme mode?"
+    answer: >
+      Funnels provides 8 built-in responsive templates (`template1` through `template8`) in the Templates section (`/dashboard/templates`) along with flexible Light, Dark, and System-Sync theme modes.
+    details:
+      - "8 Templates: Preview and switch between 8 layout templates with a live interactive preview before saving."
+      - "Theme Mode: Choose between Light, Dark, or Sync with visitor system preference (`themeMode`)."
+      - "Brand Customization: Set your business name, primary brand color (with preset swatches or hex picker), highlight intensity slider, and compressed logo upload."
+      - "Locked PDF Popup Copy: Customize the wording of the Locked PDF email verification modal from the same Templates/Brand screen."
+    source: "app/dashboard/templates/page.tsx"
+
+  - id: "public-urls-and-profile-hub"
+    topic: "Public profile page and branded funnel URLs"
+    category: "SET UP"
+    badge: "HOSTING & URLS"
+    questions:
+      - "What URL do my funnels get?"
+      - "Do I get a public profile page?"
+      - "mera public funnel link kya hoga?"
+      - "how do branded funnel URLs work?"
+      - "what is the thank-you page URL?"
+    answer: >
+      Every account gets a public creator profile page at `/<username>` and clean branded URLs for every published funnel (`/<username>/<slug>`) and its confirmation page (`/<username>/<slug>/thank-you`), plus optional custom domain support.
+    details:
+      - "Creator Hub (`/<username>`): Showcases your brand and active funnels under one clean link."
+      - "Funnel Page (`/<username>/<slug>`): Dedicated landing page or Locked PDF gate for each resource."
+      - "Thank-You Page (`/<username>/<slug>/thank-you`): Dedicated post-signup confirmation experience if not redirecting externally."
+      - "Custom Domain: Point a subdomain like `get.yourdomain.com` via CNAME for fully white-labeled URLs with automatic SSL."
+    source: "app/[username]/page.tsx, app/[username]/[slug]/page.tsx, app/[username]/[slug]/thank-you/page.tsx"
+
+  - id: "gmail-and-custom-smtp"
+    topic: "Send emails via Gmail OAuth or Custom SMTP"
+    category: "SET UP"
+    badge: "EMAIL SENDING"
+    questions:
+      - "Can I send emails from my own Gmail account?"
+      - "How do I connect Gmail or Custom SMTP?"
+      - "apne Gmail se emails kaise bhejein?"
+      - "custom SMTP kaise setup karein?"
+      - "Are SMTP passwords stored securely?"
+    answer: >
+      In addition to default Funnels sending and custom domain SPF/DKIM, you can connect your own Gmail account via 1-click Google OAuth2 or configure any Custom SMTP server so delivery emails, follow-up sequences, and Locked PDF OTPs send directly from your inbox.
+    steps:
+      - step: 1
+        title: "Open Email Sending settings"
+        description: "Go to Workspace Setup / Integration (`/dashboard/integration`) and choose Gmail or Custom SMTP."
+      - step: 2
+        title: "Connect Gmail or enter SMTP details"
+        description: "Authorize Gmail via Google OAuth2 (`/api/account/gmail/connect`), or enter your SMTP host, port, username, password, and From address."
+      - step: 3
+        title: "Test and save"
+        description: "Use the built-in SMTP test tool (`/api/account/smtp/test`) to verify delivery. Credentials and OAuth tokens are encrypted with AES-256 at rest."
+    source: "app/api/account/gmail/connect/route.ts, app/api/account/smtp/save/route.ts, lib/email.ts"
+
+  - id: "ga4-and-meta-pixel"
+    topic: "Google Analytics (GA4) and Meta Pixel tracking"
+    category: "CONNECTIONS"
+    badge: "ANALYTICS PIXELS"
+    questions:
+      - "Can I add Google Analytics (GA4) to my funnels?"
+      - "How do I add Meta Pixel / Facebook Pixel?"
+      - "GA4 aur Meta Pixel kaise connect karein?"
+      - "how to track funnel conversions in Facebook Ads?"
+    answer: >
+      You can add your Google Analytics 4 (GA4) Measurement ID and Meta (Facebook) Pixel ID in Workspace Setup (`/dashboard/integration`) to track page views and conversions across all your public funnel pages.
+    steps:
+      - step: 1
+        title: "Open Integration settings"
+        description: "Go to Integration in your dashboard sidebar."
+      - step: 2
+        title: "Paste your IDs"
+        description: "Enter your GA4 Measurement ID (e.g., `G-XXXXXXXXXX`) and/or your Meta Pixel ID and save."
+      - step: 3
+        title: "Automatic firing"
+        description: "Your tracking tags automatically load on your published funnel pages without editing any code."
+    source: "app/dashboard/integration/page.tsx"
+
+  - id: "linkedin-automation"
+    topic: "LinkedIn comment automation"
+    category: "CONNECTIONS"
+    badge: "SOCIAL LEADS"
+    questions:
+      - "What is LinkedIn comment automation?"
+      - "How do I capture leads from LinkedIn comments?"
+      - "linkedin comment automation kaise kaam karta hai?"
+      - "linkedin trigger word setup"
+      - "how to connect LinkedIn webhook?"
+    answer: >
+      LinkedIn Comment Automation (`/dashboard/linkedin`) lets you capture leads automatically when people comment a trigger word (such as `"resource"`) on your LinkedIn posts and enroll them in your funnel delivery and follow-up sequence.
+    details:
+      - "Webhook Integration: Uses a secure per-account webhook URL and secret (`/api/webhooks/linkedin`) compatible with automation tools like Make.com."
+      - "Trigger Word & Default Funnel: Configure your trigger keyword (default: `resource`) and map posts to specific funnels."
+      - "Lead Source Tracking: Captured contacts appear in your Leads list tagged with source `linkedin-comment`."
+    source: "app/dashboard/linkedin/page.tsx, app/api/webhooks/linkedin/route.ts"
+
+  - id: "auth-and-onboarding"
+    topic: "Sign up, login, password reset, and onboarding"
+    category: "MANAGE"
+    badge: "ACCOUNT ACCESS"
+    questions:
+      - "How do I sign up or log in to Funnels?"
+      - "Can I sign in with Google?"
+      - "I forgot my password, how do I reset it?"
+      - "password bhool gaya reset kaise karein?"
+      - "What is the Get Started checklist?"
+    answer: >
+      You can create an account or sign in using Email + Password or 1-click Google OAuth (`/login`, `/register`). New accounts verify their email, complete a quick onboarding step (`/register/onboarding`), and get a guided Get Started checklist (`/dashboard/get-started`).
+    details:
+      - "Login Methods: Email & Password or Google Sign-In (powered by NextAuth)."
+      - "Password Reset: Use `/forgot-password` to receive a password reset link by email and set a new password at `/reset-password`."
+      - "Get Started Checklist: Tracks your initial setup steps in the dashboard so you can launch your first funnel in minutes."
+    source: "app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/dashboard/get-started/page.tsx"
+
+  - id: "support-and-helpassist"
+    topic: "Help Center, support contact, and live chat"
+    category: "MANAGE"
+    badge: "SUPPORT"
+    questions:
+      - "How do I contact Funnels support?"
+      - "Where is the Help Center?"
+      - "support se baat kaise karein?"
+      - "What is the support email address?"
+      - "How does the live chat widget work?"
+    answer: >
+      Funnels provides an interactive Help Center inside the dashboard (`/dashboard/help`), a live HelpAssist chat widget in the bottom-right corner of every page, and email support at `info@bdatechnologies.com`.
+    details:
+      - "Live Chat Widget: Available across both public pages and the dashboard. When you are logged in, your name and email are automatically verified so our support team can assist you faster."
+      - "Support Email: Reach the team directly at `info@bdatechnologies.com`."
+      - "Legal Pages: Privacy Policy (`/privacy`) and Terms of Service (`/terms`) are always accessible from the site footer."
+    source: "app/dashboard/help/page.tsx, components/instaflow-identity.tsx, components/landing/faq-accordion.tsx"
 
   - id: "video-walkthrough"
     topic: "Video walkthrough"
