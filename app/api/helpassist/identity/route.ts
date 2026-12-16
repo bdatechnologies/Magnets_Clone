@@ -29,7 +29,7 @@ export async function GET() {
     await dbConnect();
     const account = await AccountModel.findOne(
       { email },
-      { name: 1, email: 1 }
+      { name: 1, email: 1, avatar: 1 }
     ).lean();
 
     if (!account) {
@@ -52,13 +52,18 @@ export async function GET() {
         ? account.name.trim()
         : normalizedEmail.split("@")[0] || "User";
 
+    const pic =
+      typeof account.avatar === "string" && account.avatar.trim()
+        ? account.avatar.trim()
+        : undefined;
+
     const hash = crypto
       .createHmac("sha256", secret)
       .update(normalizedEmail)
       .digest("hex");
 
     return NextResponse.json(
-      { name, email: normalizedEmail, hash },
+      { name, email: normalizedEmail, hash, ...(pic ? { pic } : {}) },
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch {

@@ -55,6 +55,7 @@ export async function identifyInstaFlowUser(signal?: { cancelled: boolean }): Pr
       name: data.name,
       email: data.email,
       hash: data.hash,
+      ...(data.pic ? { pic: data.pic } : {}),
     });
   } catch {
     // Ignore network or unauthenticated errors so widget continues working anonymously

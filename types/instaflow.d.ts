@@ -2,6 +2,7 @@ export interface HelpAssistIdentityPayload {
   name: string;
   email: string;
   hash: string;
+  pic?: string;
 }
 
 export interface HelpAssistChatAPI {
