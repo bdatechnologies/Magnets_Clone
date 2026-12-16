@@ -1,16 +1,20 @@
-export interface InstaFlowIdentityPayload {
+export interface HelpAssistIdentityPayload {
   name: string;
   email: string;
   hash: string;
 }
 
-export interface InstaFlowChatAPI {
-  identify: (payload: InstaFlowIdentityPayload) => void;
+export interface HelpAssistChatAPI {
+  identify: (payload: HelpAssistIdentityPayload) => void;
   reset: () => void;
 }
 
+export type InstaFlowIdentityPayload = HelpAssistIdentityPayload;
+export type InstaFlowChatAPI = HelpAssistChatAPI;
+
 declare global {
   interface Window {
-    InstaFlowChat?: InstaFlowChatAPI;
+    HelpAssistChat?: HelpAssistChatAPI;
+    InstaFlowChat?: HelpAssistChatAPI;
   }
 }

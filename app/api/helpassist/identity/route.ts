@@ -21,7 +21,7 @@ export async function GET() {
     const secret = process.env.INSTAFLOW_WIDGET_SECRET;
     if (!secret) {
       return NextResponse.json(
-        { error: "InstaFlow secret not configured" },
+        { error: "HelpAssist secret not configured" },
         { status: 503, headers: NO_STORE_HEADERS }
       );
     }
