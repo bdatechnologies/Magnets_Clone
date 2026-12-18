@@ -35,15 +35,46 @@ export async function POST(req: NextRequest) {
     await dbConnect();
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
+    const isPageAsset = formData.get("isPageAsset") === "true";
 
     if (!file) {
       return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
     }
 
-    // 15MB file size limit
-    const MAX_FILE_SIZE = 15 * 1024 * 1024;
+    // 10MB limit for cover images / page assets, 15MB for deliverables
+    const MAX_FILE_SIZE = isPageAsset ? 10 * 1024 * 1024 : 15 * 1024 * 1024;
     if (file.size > MAX_FILE_SIZE) {
-      return NextResponse.json({ error: "File size exceeds maximum allowed limit of 15MB" }, { status: 400 });
+      return NextResponse.json(
+        {
+          error: isPageAsset
+            ? "Image size exceeds maximum allowed limit of 10MB"
+            : "File size exceeds maximum allowed limit of 15MB",
+        },
+        { status: 400 }
+      );
+    }
+
+    const ext = path.extname(file.name).toLowerCase();
+    if (isPageAsset) {
+      const allowedImageTypes = new Set([
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "image/avif",
+        "image/svg+xml",
+      ]);
+      const allowedImageExts = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg"]);
+      const mime = (file.type || "").toLowerCase().trim();
+      const validMime = mime ? allowedImageTypes.has(mime) : allowedImageExts.has(ext);
+      const validExt = !ext || allowedImageExts.has(ext);
+      if (!validMime || !validExt) {
+        return NextResponse.json(
+          { error: "Only image files (JPEG, PNG, WebP, GIF, AVIF, SVG) are allowed for cover images" },
+          { status: 400 }
+        );
+      }
     }
 
     const quotaError = await checkStorageQuota(normSessionEmail, file.size);
@@ -53,7 +84,6 @@ export async function POST(req: NextRequest) {
 
     // Prevent executable / hazardous script uploads
     const disallowedExtensions = [".exe", ".bat", ".cmd", ".sh", ".php", ".js", ".jsx", ".ts", ".tsx", ".html", ".htm", ".vbs", ".ps1"];
-    const ext = path.extname(file.name).toLowerCase();
     if (disallowedExtensions.includes(ext)) {
       return NextResponse.json({ error: "File type not permitted for upload" }, { status: 400 });
     }
@@ -129,7 +159,6 @@ export async function POST(req: NextRequest) {
     }
 
     const downloadRouteUrl = `${req.nextUrl.origin}/r/${id}`;
-    const isPageAsset = formData.get("isPageAsset") === "true";
 
     const newResource = {
       id,

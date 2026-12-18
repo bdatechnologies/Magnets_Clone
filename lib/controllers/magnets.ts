@@ -2,13 +2,52 @@ import { NextResponse } from "next/server";
 import { MagnetPageModel, SequenceModel, AccountModel, LeadModel } from "@/lib/models";
 import { type MagnetPage, type Sequence } from "@/lib/data";
 import { deleteCloudinaryAssets } from "@/lib/cloudinary";
+import { uniqueSlug } from "@/lib/locked-pdf-url";
+
+function isValidHttpUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
 
 export async function handleSavePages(data: any, normEmail: string | null) {
   if (!normEmail) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (
+    data?.afterSignupOption === "elsewhere" &&
+    typeof data?.destinationUrl === "string" &&
+    data.destinationUrl.trim() &&
+    !isValidHttpUrl(data.destinationUrl)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid destination URL. Only valid http:// or https:// URLs are allowed." },
+      { status: 400 }
+    );
+  }
+
   if (Array.isArray(data) && data.length > 0) {
+    for (const item of data as MagnetPage[]) {
+      if (
+        item?.afterSignupOption === "elsewhere" &&
+        typeof item?.destinationUrl === "string" &&
+        item.destinationUrl.trim() &&
+        !isValidHttpUrl(item.destinationUrl)
+      ) {
+        return NextResponse.json(
+          { error: "Invalid destination URL. Only valid http:// or https:// URLs are allowed." },
+          { status: 400 }
+        );
+      }
+    }
+
     const incomingIds = (data as MagnetPage[]).map((item) => item.id).filter(Boolean);
 
     // Prevent cross-account page ID hijacking or collisions
@@ -32,6 +71,22 @@ export async function handleSavePages(data: any, normEmail: string | null) {
       userEmail: normEmail,
     }).lean();
     const existingMap = new Map<string, MagnetPage>((existingPages as unknown as MagnetPage[]).map((p) => [p.id, p]));
+
+    // Deduplicate slugs for newly created pages against all existing pages of this user
+    const allUserSlugOwners = (await MagnetPageModel.find({ userEmail: normEmail })
+      .select("id slug")
+      .lean()) as unknown as { id: string; slug?: string }[];
+    const takenPages: { id: string; slug?: string }[] = [...allUserSlugOwners];
+    const normalizedItems = (data as MagnetPage[]).map((item) => {
+      if (!existingMap.has(item.id)) {
+        const defaultSlug = item.template === "locked-pdf" ? "locked-pdf" : "untitled-page";
+        const baseSlug = typeof item.slug === "string" && item.slug.trim() ? item.slug.trim() : defaultSlug;
+        const dedupedSlug = uniqueSlug(baseSlug, takenPages, item.id);
+        takenPages.push({ id: item.id, slug: dedupedSlug });
+        return { ...item, slug: dedupedSlug };
+      }
+      return item;
+    });
 
     const replacedAssets: string[] = [];
     (data as MagnetPage[]).forEach((item) => {
@@ -57,7 +112,7 @@ export async function handleSavePages(data: any, normEmail: string | null) {
       }
     });
 
-    const ops = (data as MagnetPage[]).map((item) => {
+    const ops = normalizedItems.map((item) => {
       return {
         updateOne: {
           filter: { id: item.id, userEmail: normEmail },
@@ -108,6 +163,18 @@ export async function handleAddPage(data: any, normEmail: string | null) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (
+    data?.afterSignupOption === "elsewhere" &&
+    typeof data?.destinationUrl === "string" &&
+    data.destinationUrl.trim() &&
+    !isValidHttpUrl(data.destinationUrl)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid destination URL. Only valid http:// or https:// URLs are allowed." },
+      { status: 400 }
+    );
+  }
+
   if (data.id) {
     const existingOther = await MagnetPageModel.findOne({
       id: data.id,
@@ -149,7 +216,17 @@ export async function handleAddPage(data: any, normEmail: string | null) {
     }
   }
 
-  const pageToInsert = { ...data, userEmail: normEmail };
+  let resolvedSlug = data.slug;
+  if (!existingPage) {
+    const userSlugOwners = (await MagnetPageModel.find({ userEmail: normEmail })
+      .select("id slug")
+      .lean()) as unknown as { id: string; slug?: string }[];
+    const defaultSlug = data.template === "locked-pdf" ? "locked-pdf" : "untitled-page";
+    const baseSlug = typeof data.slug === "string" && data.slug.trim() ? data.slug.trim() : defaultSlug;
+    resolvedSlug = uniqueSlug(baseSlug, userSlugOwners, data.id);
+  }
+
+  const pageToInsert = { ...data, ...(resolvedSlug !== undefined ? { slug: resolvedSlug } : {}), userEmail: normEmail };
   await MagnetPageModel.findOneAndUpdate(
     { id: data.id, userEmail: normEmail },
     pageToInsert,
@@ -172,6 +249,18 @@ export async function handleDeletePage(data: any, normEmail: string | null) {
   }
   if (!normEmail) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (
+    data?.afterSignupOption === "elsewhere" &&
+    typeof data?.destinationUrl === "string" &&
+    data.destinationUrl.trim() &&
+    !isValidHttpUrl(data.destinationUrl)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid destination URL. Only valid http:// or https:// URLs are allowed." },
+      { status: 400 }
+    );
   }
 
   const cleanId = id.trim();
@@ -223,7 +312,7 @@ export async function handleIncrementViews(data: any) {
   );
 
   if (updated && updated.views > 0) {
-    const newRate = parseFloat(((updated.signups / updated.views) * 100).toFixed(1));
+    const newRate = Math.min(100, parseFloat(((updated.signups / updated.views) * 100).toFixed(1)));
     // Second atomic write only for conversionRate (non-critical, no race risk on a float)
     await MagnetPageModel.updateOne({ id: pageId }, { $set: { conversionRate: newRate } });
   }
@@ -233,7 +322,54 @@ export async function handleIncrementViews(data: any) {
 
 export async function handleSaveSequences(data: any, normEmail: string | null) {
   if (Array.isArray(data) && data.length > 0) {
-    const ops = (data as Sequence[]).map((item) => {
+    const sequences = data as Sequence[];
+    const seenByUserPage = new Map<string, string>();
+    const pageIdsToCheck = new Set<string>();
+    const emailsToCheck = new Set<string>();
+
+    for (const item of sequences) {
+      const itemEmail = normEmail || item.userEmail || "";
+      const pageId = typeof item.pageId === "string" ? item.pageId.trim() : "";
+      if (pageId) {
+        const key = `${itemEmail}::${pageId}`;
+        const prevId = seenByUserPage.get(key);
+        if (prevId && prevId !== item.id) {
+          return NextResponse.json(
+            { error: "A sequence already exists for this page." },
+            { status: 409 }
+          );
+        }
+        seenByUserPage.set(key, item.id);
+        pageIdsToCheck.add(pageId);
+        emailsToCheck.add(itemEmail);
+      }
+    }
+
+    if (pageIdsToCheck.size > 0) {
+      const existingConflicts = (await SequenceModel.find({
+        userEmail: { $in: Array.from(emailsToCheck) },
+        pageId: { $in: Array.from(pageIdsToCheck) },
+      })
+        .select("id pageId userEmail")
+        .lean()) as unknown as { id: string; pageId?: string; userEmail?: string }[];
+
+      for (const item of sequences) {
+        const itemEmail = normEmail || item.userEmail || "";
+        const pageId = typeof item.pageId === "string" ? item.pageId.trim() : "";
+        if (!pageId) continue;
+        const conflict = existingConflicts.find(
+          (doc) => (doc.userEmail || "") === itemEmail && (doc.pageId || "").trim() === pageId && doc.id !== item.id
+        );
+        if (conflict) {
+          return NextResponse.json(
+            { error: "A sequence already exists for this page." },
+            { status: 409 }
+          );
+        }
+      }
+    }
+
+    const ops = sequences.map((item) => {
       const itemEmail = normEmail || item.userEmail || "";
       return {
         updateOne: {
@@ -251,6 +387,18 @@ export async function handleSaveSequences(data: any, normEmail: string | null) {
 export async function handleDeleteSequence(data: any, normEmail: string | null) {
   if (!normEmail) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (
+    data?.afterSignupOption === "elsewhere" &&
+    typeof data?.destinationUrl === "string" &&
+    data.destinationUrl.trim() &&
+    !isValidHttpUrl(data.destinationUrl)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid destination URL. Only valid http:// or https:// URLs are allowed." },
+      { status: 400 }
+    );
   }
 
   const { id, ids } = data || {};

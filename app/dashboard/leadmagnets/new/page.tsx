@@ -8,6 +8,7 @@ import Button from "@/components/ui/button";
 import Input, { FieldLabel } from "@/components/ui/input";
 import { type MagnetPage, type Sequence, type Account } from "@/lib/data";
 import { loadPages, savePages, loadSequences, saveSequences, loadAccount, syncWithDatabase } from "@/lib/store";
+import { uniqueSlug } from "@/lib/locked-pdf-url";
 import AIMagnetModal from "@/components/leadmagnets/ai-magnet-modal";
 
 function slugify(input: string) {
@@ -24,25 +25,29 @@ function slugify(input: string) {
 export default function NewPage() {
   const router = useRouter();
   const [account, setAccount] = useState<Account | null>(null);
+  const [pages, setPages] = useState<MagnetPage[]>([]);
   const [name, setName] = useState("");
   const [showAIModal, setShowAIModal] = useState(false);
-  const slug = slugify(name);
+  const slug = uniqueSlug(slugify(name), pages);
 
   useEffect(() => {
 
     const localAccount = loadAccount();
     if (localAccount) setAccount(localAccount);
+    setPages(loadPages());
 
     syncWithDatabase().then((data) => {
       if (data && data.account) setAccount(data.account);
+      if (data && Array.isArray(data.pages)) setPages(data.pages);
     });
   }, []);
 
   function handleAIGenerated(data: any) {
+    const existingPages = loadPages();
     const page: MagnetPage = {
       id: `p_${Date.now()}`,
       name: data.name,
-      slug: slugify(data.name),
+      slug: uniqueSlug(slugify(data.name), existingPages),
       status: "draft",
       views: 0,
       signups: 0,
@@ -60,7 +65,7 @@ export default function NewPage() {
       accent: data.accent || "#FE6F34",
     };
 
-    const nextPages = [page, ...loadPages()];
+    const nextPages = [page, ...existingPages];
     savePages(nextPages);
 
     // Save generated email sequence if returned
@@ -82,11 +87,12 @@ export default function NewPage() {
 
   function create(e: React.FormEvent) {
     e.preventDefault();
+    const existingPages = loadPages();
     const page: MagnetPage = {
       id: `p_${Date.now()}`,
       userEmail: account?.email,
       name: name.trim() || "Untitled page",
-      slug,
+      slug: uniqueSlug(slugify(name), existingPages),
       status: "draft",
       views: 0,
       signups: 0,
@@ -102,7 +108,7 @@ export default function NewPage() {
       template: (account?.templateId as any) || "template1",
       accent: "#FE6F34",
     };
-    const next = [page, ...loadPages()];
+    const next = [page, ...existingPages];
     savePages(next);
     router.push(`/dashboard/leadmagnets/${page.id}`);
   }

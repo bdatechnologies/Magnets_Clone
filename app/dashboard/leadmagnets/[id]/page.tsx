@@ -71,6 +71,38 @@ import SequenceTab from "@/components/leadmagnets/edit/SequenceTab";
 import AfterSignupTab from "@/components/leadmagnets/edit/AfterSignupTab";
 import { ImageGeneration } from "@/components/agents/image-generation";
 
+const MAX_COVER_IMAGE_SIZE = 10 * 1024 * 1024; // 10 MB
+const ALLOWED_COVER_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "image/svg+xml",
+]);
+const ALLOWED_COVER_IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg"]);
+
+function validateCoverImageFile(file: File): string | null {
+  const mime = (file.type || "").toLowerCase().trim();
+  const extMatch = file.name.toLowerCase().match(/\.[a-z0-9]+$/);
+  const ext = extMatch ? extMatch[0] : "";
+
+  if (mime && !ALLOWED_COVER_IMAGE_TYPES.has(mime)) {
+    return "Invalid file type. Please upload an image (JPEG, PNG, WebP, GIF, AVIF, or SVG).";
+  }
+  if (!mime && (!ext || !ALLOWED_COVER_IMAGE_EXTS.has(ext))) {
+    return "Invalid file type. Please upload an image (JPEG, PNG, WebP, GIF, AVIF, or SVG).";
+  }
+  if (ext && !ALLOWED_COVER_IMAGE_EXTS.has(ext)) {
+    return "Invalid file extension. Please upload an image (JPEG, PNG, WebP, GIF, AVIF, or SVG).";
+  }
+  if (file.size > MAX_COVER_IMAGE_SIZE) {
+    return "Image size exceeds the 10 MB maximum limit.";
+  }
+  return null;
+}
+
 function compressImage(file: File, maxWidth = 1200, maxHeight = 1200, quality = 0.82): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -748,6 +780,7 @@ export default function EditLeadMagnetPage() {
   const [variantBTitle, setVariantBTitle] = useState(page?.variantBTitle || "");
   const [uploadingVariantB, setUploadingVariantB] = useState(false);
   const [uploadProgressVariantB, setUploadProgressVariantB] = useState(0);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const variantBFileInputRef = useRef<HTMLInputElement>(null);
   const hasPopulatedVariantB = useRef(false);
 
@@ -766,6 +799,15 @@ export default function EditLeadMagnetPage() {
     const inputTarget = e.target;
     const file = inputTarget.files?.[0];
     if (file) {
+      setImageUploadError(null);
+      const validationError = validateCoverImageFile(file);
+      if (validationError) {
+        setImageUploadError(validationError);
+        inputTarget.value = "";
+        return;
+      }
+
+      const previousVariantBImage = variantBImage;
       // 1. Instant local optimistic preview (0ms latency)
       const localPreviewUrl = URL.createObjectURL(file);
       setVariantBImage(localPreviewUrl);
@@ -800,64 +842,61 @@ export default function EditLeadMagnetPage() {
                 reject(err);
               }
             } else {
-              reject(new Error(`Upload failed (${xhr.status})`));
+              let msg = `Upload failed (${xhr.status})`;
+              try {
+                const errJson = JSON.parse(xhr.responseText);
+                if (errJson?.error) msg = errJson.error;
+              } catch (_) {}
+              reject(new Error(msg));
             }
           };
 
-          xhr.onerror = () => reject(new Error("Network error"));
+          xhr.onerror = () => reject(new Error("Network error while uploading image."));
           xhr.send(formData);
         });
 
-        let finalUrl: string | null = null;
-        if (json?.data?.fileUrl) {
-          finalUrl = json.data.fileUrl;
-        } else {
-          finalUrl = await compressImage(file);
+        const finalUrl: string | null = json?.data?.fileUrl || null;
+        if (!finalUrl) {
+          throw new Error(json?.error || "Upload failed. No image URL returned.");
         }
 
-        if (finalUrl) {
-          // Preload remote image in background before swapping from local blob preview
-          try {
-            const preloader = new Image();
-            preloader.src = finalUrl;
-            await new Promise((res) => {
-              preloader.onload = res;
-              preloader.onerror = res;
-            });
-          } catch (_) { }
+        // Preload remote image in background before swapping from local blob preview
+        try {
+          const preloader = new Image();
+          preloader.src = finalUrl;
+          await new Promise((res) => {
+            preloader.onload = res;
+            preloader.onerror = res;
+          });
+        } catch (_) { }
 
-          setVariantBImage(finalUrl);
-          setPage((prev) => (prev ? { ...prev, variantBImage: finalUrl } : prev));
+        setVariantBImage(finalUrl);
+        setPage((prev) => (prev ? { ...prev, variantBImage: finalUrl } : prev));
 
-          const userEmail = account?.email || (typeof window !== "undefined" ? localStorage.getItem("currentUserEmail") : null);
-          if (page?.id) {
-            const updatedP = { ...(page || {}), variantBImage: finalUrl };
-            const all = loadPages().map((p) => (p.id === page.id ? updatedP : p));
-            savePages(all);
-            if (userEmail) {
-              fetch("/api/data", {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  email: userEmail,
-                  action: "update",
-                  pageId: page.id,
-                  updates: { variantBImage: finalUrl }
-                })
-              }).catch(() => { });
-            }
+        const userEmail = account?.email || (typeof window !== "undefined" ? localStorage.getItem("currentUserEmail") : null);
+        if (page?.id) {
+          const updatedP = { ...(page || {}), variantBImage: finalUrl };
+          const all = loadPages().map((p) => (p.id === page.id ? updatedP : p));
+          savePages(all);
+          if (userEmail) {
+            fetch("/api/data", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                email: userEmail,
+                action: "update",
+                pageId: page.id,
+                updates: { variantBImage: finalUrl }
+              })
+            }).catch(() => { });
           }
         }
       } catch (err) {
         console.error("Variant B image upload error", err);
-        try {
-          const compressed = await compressImage(file);
-          if (compressed) {
-            setVariantBImage(compressed);
-            setPage((prev) => (prev ? { ...prev, variantBImage: compressed } : prev));
-          }
-        } catch (_) { }
+        setVariantBImage(previousVariantBImage);
+        setImageUploadError(err instanceof Error ? err.message : "Failed to upload cover image.");
       } finally {
+        URL.revokeObjectURL(localPreviewUrl);
         setTimeout(() => {
           setUploadingVariantB(false);
           setUploadProgressVariantB(0);
@@ -1420,6 +1459,14 @@ export default function EditLeadMagnetPage() {
     const inputTarget = e.target;
     const file = inputTarget.files?.[0];
     if (file) {
+      setImageUploadError(null);
+      const validationError = validateCoverImageFile(file);
+      if (validationError) {
+        setImageUploadError(validationError);
+        inputTarget.value = "";
+        return;
+      }
+
       setUploadProgress(0);
 
       // Smooth Apple-style progress physics animation loop
@@ -1444,7 +1491,7 @@ export default function EditLeadMagnetPage() {
           formData.append("userEmail", account.email);
         }
 
-        const uploadedUrl = await new Promise<string>((resolve) => {
+        const uploadedUrl = await new Promise<string>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhr.open("POST", "/api/upload");
 
@@ -1455,28 +1502,37 @@ export default function EditLeadMagnetPage() {
             }
           };
 
-          xhr.onload = async () => {
+          xhr.onload = () => {
             targetPercent = 95;
             if (xhr.status >= 200 && xhr.status < 300) {
               try {
                 const json = JSON.parse(xhr.responseText);
-                resolve(json?.data?.fileUrl || (await compressImage(file)));
+                if (json?.data?.fileUrl) {
+                  resolve(json.data.fileUrl);
+                } else {
+                  reject(new Error(json?.error || "Upload failed. No image URL returned."));
+                }
               } catch (_) {
-                resolve(await compressImage(file));
+                reject(new Error("Invalid server response during upload."));
               }
             } else {
-              resolve(await compressImage(file));
+              let msg = `Upload failed (${xhr.status})`;
+              try {
+                const errJson = JSON.parse(xhr.responseText);
+                if (errJson?.error) msg = errJson.error;
+              } catch (_) {}
+              reject(new Error(msg));
             }
           };
 
-          xhr.onerror = async () => {
-            resolve(await compressImage(file));
+          xhr.onerror = () => {
+            reject(new Error("Network error while uploading image."));
           };
 
           xhr.send(formData);
         });
 
-        // Fast client image compression/decoding pre-step
+        // Fast client image decoding pre-step
         const img = new Image();
         img.src = uploadedUrl;
         await img.decode().catch(() => { });
@@ -1499,6 +1555,7 @@ export default function EditLeadMagnetPage() {
         clearInterval(animationTimer);
         console.error("Image upload error", err);
         setUploadProgress(null);
+        setImageUploadError(err instanceof Error ? err.message : "Failed to upload cover image.");
       }
       inputTarget.value = "";
     }
@@ -1883,7 +1940,27 @@ export default function EditLeadMagnetPage() {
 
               {/* TAB 1: LANDING PAGE EDITOR */}
               {activeTab === "landing" && (
-                <LandingPageTab
+                <>
+                  {imageUploadError && (
+                    <div
+                      role="alert"
+                      className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                        isDarkMode
+                          ? "border-red-500/40 bg-red-950/50 text-red-200"
+                          : "border-red-300 bg-red-50 text-red-800"
+                      }`}
+                    >
+                      <span>{imageUploadError}</span>
+                      <button
+                        type="button"
+                        onClick={() => setImageUploadError(null)}
+                        className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold hover:bg-black/10 dark:hover:bg-white/10"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  )}
+                  <LandingPageTab
                   account={account}
                   page={page}
                   templateId={templateId}
@@ -1945,6 +2022,7 @@ export default function EditLeadMagnetPage() {
                   uploadingVariantB={uploadingVariantB}
                   uploadProgressVariantB={uploadProgressVariantB}
                 />
+                </>
               )}
 
               {/* TAB 2: DELIVERY EMAIL */}

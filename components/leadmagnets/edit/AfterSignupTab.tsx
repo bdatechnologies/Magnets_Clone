@@ -31,6 +31,21 @@ function uid() {
   return Math.random().toString(36).substring(2, 9);
 }
 
+function parseSafeHttpUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if ((parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname) {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export default function AfterSignupTab({
   account,
   afterSignupOption,
@@ -246,24 +261,39 @@ export default function AfterSignupTab({
             </p>
 
             {/* Dynamic: elsewhere URL */}
-            {afterSignupOption === "elsewhere" && (
-              <div className={`pt-3 space-y-1.5 border-t ${isDark ? "border-white/10" : "border-zinc-100"}`}>
-                <label className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? "text-zinc-200" : "text-zinc-700"}`}>
-                  <ExternalLink className="h-3.5 w-3.5 text-[#0066B2]" />
-                  <span>Destination URL</span>
-                </label>
-                <input
-                  type="url"
-                  value={destinationUrl}
-                  onChange={(e) => setDestinationUrl(e.target.value)}
-                  placeholder="https://your-site.com/next-step"
-                  className={inputCls}
-                />
-                <p className="text-xs text-zinc-400">
-                  They will be taken here straight after a successful signup.
-                </p>
-              </div>
-            )}
+            {afterSignupOption === "elsewhere" && (() => {
+              const hasInvalidDestUrl =
+                destinationUrl.trim().length > 0 && !parseSafeHttpUrl(destinationUrl);
+              return (
+                <div className={`pt-3 space-y-1.5 border-t ${isDark ? "border-white/10" : "border-zinc-100"}`}>
+                  <label className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? "text-zinc-200" : "text-zinc-700"}`}>
+                    <ExternalLink className="h-3.5 w-3.5 text-[#0066B2]" />
+                    <span>Destination URL</span>
+                  </label>
+                  <input
+                    type="url"
+                    value={destinationUrl}
+                    onChange={(e) => setDestinationUrl(e.target.value)}
+                    placeholder="https://your-site.com/next-step"
+                    aria-invalid={hasInvalidDestUrl}
+                    className={`${inputCls} ${
+                      hasInvalidDestUrl
+                        ? "border-red-500 focus:border-red-500 focus:ring-red-500/20"
+                        : ""
+                    }`}
+                  />
+                  {hasInvalidDestUrl ? (
+                    <p role="alert" className="text-xs font-medium text-red-500">
+                      Enter a valid URL starting with http:// or https:// (for example, https://your-site.com/next-step).
+                    </p>
+                  ) : (
+                    <p className="text-xs text-zinc-400">
+                      They will be taken here straight after a successful signup.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Dynamic: custom fields */}
             {afterSignupOption === "custom" && (

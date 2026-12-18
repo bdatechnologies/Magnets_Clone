@@ -15,6 +15,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import dynamic from "next/dynamic";
 import { ExpandableScreen, ExpandableScreenTrigger } from "@/components/ui/expandable-screen";
 import { isSessionValid, loadAccount, setSessionExpiry, loadPages, loadSequences, loadIntegrations } from "@/lib/store";
+import { uniqueSlug } from "@/lib/locked-pdf-url";
 import { computeOnboardingStatus, type OnboardingStatus } from "@/lib/onboarding";
 import { signOut } from "next-auth/react";
 import { CommandMenu } from "@/components/dashboard/command-menu";
@@ -1684,7 +1685,7 @@ export default function DashboardShell({
                     const defaultName = isLockedPdf ? "Locked PDF Document" : "Untitled Page";
                     const name = createMagnetName.trim() || defaultName;
                     const defaultSlug = isLockedPdf ? "locked-pdf" : "untitled-page";
-                    const cleanSlug =
+                    const baseSlug =
                       createMagnetName
                         .toLowerCase()
                         .trim()
@@ -1695,6 +1696,7 @@ export default function DashboardShell({
                     try {
                       const { loadPages, savePages } = require("@/lib/store");
                       const currentPages = loadPages();
+                      const cleanSlug = uniqueSlug(baseSlug, currentPages);
                       const newPage = isLockedPdf
                         ? {
                           id: newId,
@@ -1829,14 +1831,17 @@ export default function DashboardShell({
                     <div className="flex items-center rounded-xl border border-zinc-200 dark:border-[#2e2e38] bg-zinc-50 dark:bg-[#121214] px-3.5 py-2.5 text-xs text-zinc-500 dark:text-zinc-400">
                       <span className="text-zinc-400 dark:text-[#666675] shrink-0 mr-1.5 font-mono">/</span>
                       <span className="font-mono text-zinc-800 dark:text-[#d4c8bc] truncate">
-                        {createMagnetName
-                          .toLowerCase()
-                          .trim()
-                          .replace(/[^a-z0-9\s-]/g, "")
-                          .replace(/\s+/g, "-") ||
-                          (selectedMagnetType === "locked-pdf"
-                            ? "locked-pdf"
-                            : "untitled-page")}
+                        {uniqueSlug(
+                          createMagnetName
+                            .toLowerCase()
+                            .trim()
+                            .replace(/[^a-z0-9\s-]/g, "")
+                            .replace(/\s+/g, "-") ||
+                            (selectedMagnetType === "locked-pdf"
+                              ? "locked-pdf"
+                              : "untitled-page"),
+                          loadPages()
+                        )}
                       </span>
                     </div>
                     <p className="text-[11px] text-zinc-400 dark:text-[#666675]">The path of the page. Lowercase, digits, and hyphens only.</p>

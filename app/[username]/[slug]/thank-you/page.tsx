@@ -121,11 +121,23 @@ export default async function ThankYouPage({
   if (!pageDoc || !accessGranted) notFound();
 
 
-  // If page is configured to "Send them elsewhere", redirect directly to destination URL
+  // If page is configured to "Send them elsewhere", redirect directly to destination URL only if it is a valid http/https URL
   if (pageDoc?.afterSignupOption === "elsewhere" && pageDoc?.destinationUrl && pageDoc.destinationUrl.trim()) {
     const raw = pageDoc.destinationUrl.trim();
-    const dest = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-    redirect(dest);
+    let safeDest: string | null = null;
+    if (!/\s/.test(raw) && /^https?:\/\//i.test(raw)) {
+      try {
+        const parsed = new URL(raw);
+        if ((parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname) {
+          safeDest = parsed.toString();
+        }
+      } catch {
+        safeDest = null;
+      }
+    }
+    if (safeDest) {
+      redirect(safeDest);
+    }
   }
 
   const rawThemeMode = (accountDoc?.themeMode as "light" | "dark" | "sync") || "sync";

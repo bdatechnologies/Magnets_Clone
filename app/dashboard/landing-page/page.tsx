@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { uniqueSlug } from "@/lib/locked-pdf-url";
 import { motion, AnimatePresence, LayoutGroup } from "framer-motion";
 import {
   ExternalLink,
@@ -265,12 +266,13 @@ export default function PagesPage() {
   }, [isSortOpen, isStatusFilterOpen]);
 
   const newSlug = useMemo(() => {
-    return newName
+    const base = newName
       .toLowerCase()
       .trim()
       .replace(/[^a-z0-9\s-]/g, "")
       .replace(/\s+/g, "-") || "untitled-page";
-  }, [newName]);
+    return uniqueSlug(base, pages);
+  }, [newName, pages]);
 
   const landingPages = useMemo(() => {
     const list = pages.filter((p) => p.template !== "locked-pdf");

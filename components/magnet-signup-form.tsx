@@ -198,12 +198,24 @@ export default function MagnetSignupForm({
           }
         } catch (_) {}
 
-        // If "Send them elsewhere" option is active with a valid destination URL -> Instant external redirect
+        // If "Send them elsewhere" option is active with a valid http/https destination URL -> Instant external redirect
         if (effectiveOption === "elsewhere" && effectiveDest) {
           const rawUrl = effectiveDest.trim();
-          const targetExternalUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
-          window.location.href = targetExternalUrl;
-          return;
+          let safeTargetUrl: string | null = null;
+          if (!/\s/.test(rawUrl) && /^https?:\/\//i.test(rawUrl)) {
+            try {
+              const parsed = new URL(rawUrl);
+              if ((parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname) {
+                safeTargetUrl = parsed.toString();
+              }
+            } catch {
+              safeTargetUrl = null;
+            }
+          }
+          if (safeTargetUrl) {
+            window.location.href = safeTargetUrl;
+            return;
+          }
         }
 
         // Construct redirect URL to thank-you page
