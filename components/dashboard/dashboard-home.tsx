@@ -38,6 +38,7 @@ import {
 } from "@/lib/store";
 import { getPlanLimits } from "@/lib/plan-limits";
 import type { Account, MagnetPage, Lead, Sequence } from "@/lib/data";
+import { uniqueSlug } from "@/lib/locked-pdf-url";
 import { parseFlexibleDate, formatRelativeTime } from "@/lib/utils";
 import { useSidebar } from "@/components/dashboard/dashboard-shell";
 import { useIsMobile } from "@/lib/use-mobile";
@@ -304,11 +305,14 @@ export default function DashboardHome({
 
   const handleCreateMagnet = (templateType: "classic" | "locked-pdf") => {
     const name = createMagnetName.trim() || (templateType === "locked-pdf" ? "Locked PDF Document" : "Untitled Page");
-    const cleanSlug = createMagnetName
+    const currentPages = loadPages();
+    const existingPages = currentPages.length > 0 ? currentPages : pages;
+    const baseSlug = createMagnetName
       .toLowerCase()
       .trim()
       .replace(/[^a-z0-9\s-]/g, "")
       .replace(/\s+/g, "-") || (templateType === "locked-pdf" ? "locked-pdf" : "untitled-page");
+    const cleanSlug = uniqueSlug(baseSlug, existingPages);
 
     const newId = `page-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
     const newPage: MagnetPage = {
@@ -340,8 +344,7 @@ export default function DashboardHome({
     };
 
     try {
-      const currentPages = loadPages();
-      savePages([newPage, ...currentPages]);
+      savePages([newPage, ...existingPages]);
     } catch (err) {
       console.error("Failed to save magnet page:", err);
     }
@@ -395,9 +398,9 @@ export default function DashboardHome({
     [pages]
   );
   const avgConversion = useMemo(() => {
-    if (!pages.length) return 0;
-    return pages.reduce((acc, p) => acc + (p.conversionRate || 0), 0) / pages.length;
-  }, [pages]);
+    if (totalViews <= 0) return 0;
+    return Math.min(100, (totalLeads / totalViews) * 100);
+  }, [totalLeads, totalViews]);
   const activeMagnets = useMemo(
     () => pages.filter((p) => p.status === "live").length,
     [pages]
@@ -471,9 +474,119 @@ export default function DashboardHome({
     () => resources.reduce((acc: number, r: any) => acc + (r.size || 0), 0) / (1024 * 1024),
     [resources]
   );
+  const combinedSequences = useMemo(() => {
+    const pageSequences: Sequence[] = pages
+      .filter((p) => (p.sequenceEmails && p.sequenceEmails.length > 0) || p.sequenceEnabled)
+      .map((p) => {
+        const associatedLeads = leads.filter((l) => l.pageId === p.id || l.page === p.name);
+        const signupCount = Math.max(associatedLeads.length, p.signups || 0);
+        const deliveredCount =
+          associatedLeads.filter(
+            (l) =>
+              l.status === "delivered" ||
+              l.status === "opened" ||
+              l.status === "completed" ||
+              l.status === "replied"
+          ).length || (signupCount > 0 ? signupCount : 0);
+        const openedCount = associatedLeads.filter(
+          (l) =>
+            l.opened ||
+            l.status === "opened" ||
+            l.status === "replied" ||
+            (l.openedSteps && l.openedSteps.length > 0)
+        ).length;
+        const completedCount = associatedLeads.filter(
+          (l) =>
+            l.status === "completed" ||
+            (l.sequenceStep && l.sequenceStep.toLowerCase().includes("completed"))
+        ).length;
+        const repliedCount = associatedLeads.filter((l) => l.status === "replied").length;
+        const stoppedCount = associatedLeads.filter((l) => l.status === "stopped").length;
+
+        const isPageLive = p.status === "live";
+        const pageSeqStatus: "draft" | "live" =
+          isPageLive && p.sequenceEnabled !== false ? "live" : "draft";
+
+        return {
+          id: p.id,
+          name: `${p.name} Follow-up`,
+          pageId: p.id,
+          status: pageSeqStatus,
+          emails: [],
+          stopOnBooking: p.stopOnCall || false,
+          stats: {
+            signedUp: signupCount,
+            delivered: deliveredCount,
+            opened: openedCount,
+            replied: repliedCount,
+            stopped: stoppedCount,
+            completed: completedCount,
+          },
+        };
+      });
+
+    const map = new Map<string, Sequence>();
+    for (const s of pageSequences) {
+      map.set(s.pageId || s.id, s);
+    }
+
+    for (const s of sequences) {
+      const nextSeq: Sequence = {
+        ...s,
+        stats: { ...s.stats },
+      };
+      const associatedLeads = leads.filter(
+        (l) => (nextSeq.pageId && l.pageId === nextSeq.pageId) || l.sequence === nextSeq.name
+      );
+      if (associatedLeads.length > 0) {
+        const liveOpened = associatedLeads.filter(
+          (l) =>
+            l.opened ||
+            l.status === "opened" ||
+            l.status === "replied" ||
+            (l.openedSteps && l.openedSteps.length > 0)
+        ).length;
+        const liveDelivered =
+          associatedLeads.filter(
+            (l) =>
+              l.status === "delivered" ||
+              l.status === "opened" ||
+              l.status === "completed" ||
+              l.status === "replied"
+          ).length || nextSeq.stats.delivered;
+        const liveCompleted = associatedLeads.filter(
+          (l) =>
+            l.status === "completed" ||
+            (l.sequenceStep && l.sequenceStep.toLowerCase().includes("completed"))
+        ).length;
+        nextSeq.stats = {
+          ...nextSeq.stats,
+          signedUp: Math.max(nextSeq.stats.signedUp || 0, associatedLeads.length),
+          delivered: Math.max(nextSeq.stats.delivered || 0, liveDelivered),
+          opened: liveOpened,
+          completed: Math.max(nextSeq.stats.completed || 0, liveCompleted),
+        };
+      }
+
+      if (nextSeq.pageId) {
+        const parentPage = pages.find((p) => p.id === nextSeq.pageId);
+        if (parentPage && (parentPage.status !== "live" || parentPage.sequenceEnabled === false)) {
+          nextSeq.status = "draft";
+        }
+      }
+
+      if (nextSeq.pageId && map.has(nextSeq.pageId)) {
+        map.delete(nextSeq.pageId);
+      }
+      map.set(nextSeq.id, nextSeq);
+    }
+
+    return Array.from(map.values());
+  }, [sequences, pages, leads]);
+
   const liveSeqCount = useMemo(
-    () => sequences.filter((s) => s.status === "live").length,
-    [sequences]
+    () => combinedSequences.filter((s) => s.status === "live").length,
+    [combinedSequences]
   );
 
   // Recent leads
@@ -491,8 +604,8 @@ export default function DashboardHome({
 
   // Active sequences (showing top 2 for a balanced dashboard layout)
   const activeSeqs = useMemo(
-    () => sequences.filter((s) => s.status === "live").slice(0, 2),
-    [sequences]
+    () => combinedSequences.filter((s) => s.status === "live").slice(0, 2),
+    [combinedSequences]
   );
 
   // Count-up values
@@ -892,7 +1005,7 @@ export default function DashboardHome({
                     {activeSeqs.map((seq) => {
                       const openRate =
                         seq.stats.delivered > 0
-                          ? Math.round((seq.stats.opened / seq.stats.delivered) * 100)
+                          ? Math.min(100, Math.round((seq.stats.opened / seq.stats.delivered) * 100))
                           : 0;
                       return (
                         <Link

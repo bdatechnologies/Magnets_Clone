@@ -99,6 +99,12 @@ function fmt(n: number) {
   return n.toLocaleString();
 }
 
+function getFunnelConversionRate(f: Funnel): number {
+  if (!f.views || f.views <= 0) return 0;
+  const raw = f.conversionRate > 0 ? f.conversionRate : (f.signups / f.views) * 100;
+  return Math.min(100, Math.max(0, raw));
+}
+
 function formatDate(d: string | null) {
   if (!d) return "—";
   return new Date(d).toLocaleDateString("en-IN", {
@@ -928,15 +934,20 @@ export default function FunnelsPage() {
                         <div className="text-[10px] uppercase font-sans text-zinc-400 dark:text-zinc-500 font-medium">
                           Conv %
                         </div>
-                        <div
-                          className={`text-xs font-semibold mt-0.5 ${
-                            f.conversionRate > 0
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-zinc-400 dark:text-zinc-600"
-                          }`}
-                        >
-                          {f.conversionRate > 0 ? `${f.conversionRate.toFixed(1)}%` : "—"}
-                        </div>
+                        {(() => {
+                          const convRate = getFunnelConversionRate(f);
+                          return (
+                            <div
+                              className={`text-xs font-semibold mt-0.5 ${
+                                convRate > 0
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-zinc-400 dark:text-zinc-600"
+                              }`}
+                            >
+                              {convRate.toFixed(1)}%
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -1227,19 +1238,22 @@ export default function FunnelsPage() {
 
                         {/* Conv% (Right-Aligned, Tabular) */}
                         <td className="px-4 py-3.5 text-right font-mono tabular-nums">
-                          {f.conversionRate > 0 ? (
-                            <span
-                              className={`font-semibold ${
-                                f.conversionRate >= 10
-                                  ? "text-emerald-600 dark:text-emerald-400"
-                                  : "text-zinc-800 dark:text-zinc-200"
-                              }`}
-                            >
-                              {f.conversionRate.toFixed(1)}%
-                            </span>
-                          ) : (
-                            <span className="text-zinc-400 dark:text-zinc-600">—</span>
-                          )}
+                          {(() => {
+                            const convRate = getFunnelConversionRate(f);
+                            return convRate > 0 ? (
+                              <span
+                                className={`font-semibold ${
+                                  convRate >= 10
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : "text-zinc-800 dark:text-zinc-200"
+                                }`}
+                              >
+                                {convRate.toFixed(1)}%
+                              </span>
+                            ) : (
+                              <span className="text-zinc-400 dark:text-zinc-600">0.0%</span>
+                            );
+                          })()}
                         </td>
 
                         {/* Created Date */}

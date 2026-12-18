@@ -74,23 +74,30 @@ export async function GET(request: NextRequest) {
     ]),
   ]);
 
-  const result = (funnels as any[]).map((f) => ({
-    id: f.id,
-    userEmail: f.userEmail || "",
-    name: f.name,
-    slug: f.slug || "",
-    status: f.status || "draft",
-    views: f.views || 0,
-    signups: f.signups || 0,
-    conversionRate: f.conversionRate || 0,
-    template: f.template || "template1",
-    createdAt: f.createdAt || "",
-    publishedAt: f.publishedAt || null,
-    isQuiz: Boolean(f.quizFunnelEnabled),
-    isLockedPdf: (f.pdfPageCount || 0) > 0,
-    hasVariantB: Boolean(f.hasVariantB),
-    testStarted: Boolean(f.testStarted),
-  }));
+  const result = (funnels as any[]).map((f) => {
+    const views = f.views || 0;
+    const signups = f.signups || 0;
+    const conversionRate =
+      views > 0 ? Math.min(100, Math.max(0, (signups / views) * 100)) : 0;
+
+    return {
+      id: f.id,
+      userEmail: f.userEmail || "",
+      name: f.name,
+      slug: f.slug || "",
+      status: f.status || "draft",
+      views,
+      signups,
+      conversionRate,
+      template: f.template || "template1",
+      createdAt: f.createdAt || "",
+      publishedAt: f.publishedAt || null,
+      isQuiz: Boolean(f.quizFunnelEnabled),
+      isLockedPdf: (f.pdfPageCount || 0) > 0,
+      hasVariantB: Boolean(f.hasVariantB),
+      testStarted: Boolean(f.testStarted),
+    };
+  });
 
   const summary = {
     totalViews: aggStats[0]?.totalViews || 0,

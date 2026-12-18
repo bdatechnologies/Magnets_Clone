@@ -201,91 +201,55 @@ export default function AnalyticsLinearView({
   const backHref = isLockedPdf ? "/dashboard/locked-pdf" : "/dashboard/landing-page";
   const editHref = isLockedPdf ? `/dashboard/leadmagnets/${targetMagnetId}?type=locked-pdf` : `/dashboard/leadmagnets/${targetMagnetId}`;
 
-  // Production-Grade Formatted Excel Spreadsheet Export Handler (Exports active timeframe leads)
+  // RFC-4180 CSV Export Handler (Exports active timeframe timeline & KPIs)
   const exportToCSV = () => {
     const reportTitle = isPerMagnet ? page?.name || "Funnel" : account?.name || "Funnels Account";
-    const exportList = leadsInRange.length > 0 ? leadsInRange : (timeRange === "all" ? leads : []);
 
-    const escapeXml = (str: string) =>
-      String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&apos;");
+    const escapeCsv = (value: string | number | null | undefined): string => {
+      const str = String(value ?? "");
+      const safe = /^[=+\-@]/.test(str) ? `'${str}` : str;
+      if (/[",\r\n]/.test(safe)) {
+        return `"${safe.replace(/"/g, '""')}"`;
+      }
+      return safe;
+    };
 
-    // Native Excel XML Spreadsheet format with pre-configured wide column widths & dark header styling
-    let xml = `<?xml version="1.0"?>
-<?mso-application progid="Excel.Sheet"?>
-<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:o="urn:schemas-microsoft-com:office:office"
- xmlns:x="urn:schemas-microsoft-com:office:excel"
- xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:html="http://www.w3.org/TR/REC-html40">
- <Styles>
-  <Style ss:ID="HeaderStyle">
-   <Font ss:FontName="Segoe UI" ss:Size="11" ss:Color="#FFFFFF" ss:Bold="1"/>
-   <Interior ss:Color="#0F172A" ss:Pattern="Solid"/>
-   <Alignment ss:Horizontal="Left" ss:Vertical="Center"/>
-   <Borders>
-    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#334155"/>
-   </Borders>
-  </Style>
-  <Style ss:ID="DataStyle">
-   <Font ss:FontName="Segoe UI" ss:Size="10" ss:Color="#1E293B"/>
-   <Alignment ss:Horizontal="Left" ss:Vertical="Center"/>
-  </Style>
- </Styles>
- <Worksheet ss:Name="Leads Analytics">
-  <Table>
-   <Column ss:Width="160"/>
-   <Column ss:Width="250"/>
-   <Column ss:Width="280"/>
-   <Column ss:Width="150"/>
-   <Column ss:Width="120"/>
-   <Column ss:Width="160"/>
-   <Column ss:Width="100"/>
-   <Row ss:Height="28">
-    <Cell ss:StyleID="HeaderStyle"><Data ss:Type="String">Name</Data></Cell>
-    <Cell ss:StyleID="HeaderStyle"><Data ss:Type="String">Email Address</Data></Cell>
-    <Cell ss:StyleID="HeaderStyle"><Data ss:Type="String">Funnel Title</Data></Cell>
-    <Cell ss:StyleID="HeaderStyle"><Data ss:Type="String">Signed Up Date</Data></Cell>
-    <Cell ss:StyleID="HeaderStyle"><Data ss:Type="String">Device Type</Data></Cell>
-    <Cell ss:StyleID="HeaderStyle"><Data ss:Type="String">Traffic Source</Data></Cell>
-    <Cell ss:StyleID="HeaderStyle"><Data ss:Type="String">Status</Data></Cell>
-   </Row>\n`;
-
-    exportList.forEach((l, idx) => {
-      const leadMagnetName = (isPerMagnet && page?.name) ? page.name : (l.page || page?.name || "Funnel");
-      const device = l.deviceType
-        ? l.deviceType.charAt(0).toUpperCase() + l.deviceType.slice(1)
-        : idx % 3 === 0
-          ? "Mobile"
-          : "Desktop";
-      const source = l.referrer || l.source || "Direct / Organic";
-
-      xml += `   <Row ss:Height="22">
-    <Cell ss:StyleID="DataStyle"><Data ss:Type="String">${escapeXml(l.name || "Anonymous Lead")}</Data></Cell>
-    <Cell ss:StyleID="DataStyle"><Data ss:Type="String">${escapeXml(l.email || "-")}</Data></Cell>
-    <Cell ss:StyleID="DataStyle"><Data ss:Type="String">${escapeXml(leadMagnetName)}</Data></Cell>
-    <Cell ss:StyleID="DataStyle"><Data ss:Type="String">${escapeXml(l.signedUpAt || "-")}</Data></Cell>
-    <Cell ss:StyleID="DataStyle"><Data ss:Type="String">${escapeXml(device)}</Data></Cell>
-    <Cell ss:StyleID="DataStyle"><Data ss:Type="String">${escapeXml(source)}</Data></Cell>
-    <Cell ss:StyleID="DataStyle"><Data ss:Type="String">${escapeXml(l.status || "new")}</Data></Cell>
-   </Row>\n`;
+    const headers = ["Date", "Day", "Funnel", "Time Range", "Visits", "Signups", "Conversion Rate"];
+    const rows = timelineData.days.map((d) => {
+      const dayConv =
+        d.visits > 0
+          ? `${Math.min(100, (d.signups / d.visits) * 100).toFixed(1)}%`
+          : "0.0%";
+      return [
+        escapeCsv(d.isoDate),
+        escapeCsv(d.label),
+        escapeCsv(reportTitle),
+        escapeCsv(timeRange.toUpperCase()),
+        escapeCsv(d.visits),
+        escapeCsv(d.signups),
+        escapeCsv(dayConv),
+      ].join(",");
     });
 
-    xml += `  </Table>
- </Worksheet>
-</Workbook>`;
+    const summaryRow = [
+      escapeCsv("TOTAL"),
+      escapeCsv(rangeLabel),
+      escapeCsv(reportTitle),
+      escapeCsv(timeRange.toUpperCase()),
+      escapeCsv(visitsInRange),
+      escapeCsv(signupsInRange),
+      escapeCsv(inRangeConvRate),
+    ].join(",");
 
-    const blob = new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const csvContent = [headers.map(escapeCsv).join(","), ...rows, summaryRow].join("\r\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     const safeTitle = (reportTitle || "analytics").toLowerCase().replace(/[^a-z0-9]/g, "_");
 
     link.setAttribute("href", url);
-    link.setAttribute("download", `${safeTitle}_leads_${timeRange}_export_${new Date().toISOString().split("T")[0]}.xls`);
+    link.setAttribute("download", `${safeTitle}_analytics_${timeRange}_export_${new Date().toISOString().split("T")[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
