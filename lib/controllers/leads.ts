@@ -401,7 +401,7 @@ export async function handleAddLead(data: any, req: Request, normEmail: string |
     );
 
     if (updatedPage && updatedPage.views > 0) {
-      const newRate = parseFloat(((updatedPage.signups / updatedPage.views) * 100).toFixed(1));
+      const newRate = Math.min(100, parseFloat(((updatedPage.signups / updatedPage.views) * 100).toFixed(1)));
       await MagnetPageModel.updateOne({ id: data.pageId }, { $set: { conversionRate: newRate } });
     }
   }
@@ -997,19 +997,26 @@ export async function handleSaveLeads(data: any, normEmail: string | null) {
   ]);
 
   const ops: any[] = [];
+  let rejectedCount = 0;
 
   for (const item of data) {
-    if (!item || typeof item !== "object") continue;
+    if (!item || typeof item !== "object") {
+      rejectedCount++;
+      continue;
+    }
+
+    const cleanEmail = cleanStr(item.email, 255).replace(/[\r\n]+/g, "").toLowerCase();
+    if (!cleanEmail || !isValidEmailAddress(cleanEmail)) {
+      rejectedCount++;
+      continue;
+    }
 
     // Validate ID
     let cleanId = cleanStr(item.id, 100);
     if (!cleanId) {
-      const rawEmail = cleanStr(item.email, 150);
-      if (!rawEmail) continue;
       cleanId = `lead-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
     }
 
-    const cleanEmail = cleanStr(item.email, 255).replace(/[\r\n]+/g, "").toLowerCase();
     const cleanName = stripHtmlTags(cleanStr(item.name, 200)) || (cleanEmail ? cleanEmail.split("@")[0] : "Subscriber");
     const cleanPage = cleanStr(item.page, 200) || "Direct Lead";
 
@@ -1117,7 +1124,16 @@ export async function handleSaveLeads(data: any, normEmail: string | null) {
   }
 
   if (ops.length === 0) {
-    return NextResponse.json({ success: true });
+    if (rejectedCount > 0) {
+      return NextResponse.json(
+        {
+          error: `Rejected ${rejectedCount} lead${rejectedCount === 1 ? "" : "s"} with invalid or missing email addresses.`,
+          rejectedCount,
+        },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json({ success: true, savedCount: 0, rejectedCount: 0 });
   }
 
   // Chunk bulkWrite operations in batches of 500 to keep MongoDB latency optimal
@@ -1127,7 +1143,7 @@ export async function handleSaveLeads(data: any, normEmail: string | null) {
     await LeadModel.bulkWrite(chunk, { ordered: false });
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, savedCount: ops.length, rejectedCount });
 }
 
 

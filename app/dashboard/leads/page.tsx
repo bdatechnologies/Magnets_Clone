@@ -51,10 +51,23 @@ import { UserPlusIcon } from "@/components/icons/user-plus-icon";
 import type { AnimatedIconHandle } from "@/components/icons/types";
 
 import { AddLeadModal } from "@/components/leads/AddLeadModal";
-import { ImportCsvModal } from "@/components/leads/ImportCsvModal";
+import { ImportCsvModal, type CsvInvalidRow } from "@/components/leads/ImportCsvModal";
 import { LeadDetailsModal } from "@/components/leads/LeadDetailsModal";
 
 import { formatDateOnly, parseFlexibleDate } from "@/lib/utils";
+
+// Matches lib/email-guard.ts isValidEmailAddress (client-safe copy without mongoose import)
+const CSV_EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,63}$/i;
+
+function isValidEmailAddress(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  if (value.length > 254) return false;
+  const at = value.lastIndexOf("@");
+  if (at < 1 || at > 64) return false;
+  const local = value.slice(0, at);
+  if (local.startsWith(".") || local.endsWith(".") || local.includes("..")) return false;
+  return CSV_EMAIL_RE.test(value);
+}
 
 function generateSafeId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -123,6 +136,7 @@ export default function LeadsPage() {
 
   const [showImportModal, setShowImportModal] = useState(false);
   const [importedLeadsPreview, setImportedLeadsPreview] = useState<Partial<Lead>[]>([]);
+  const [csvInvalidRows, setCsvInvalidRows] = useState<CsvInvalidRow[]>([]);
   const [isImporting, setIsImporting] = useState(false);
   const [csvFileName, setCsvFileName] = useState("");
 
@@ -549,6 +563,21 @@ function parseCsvLine(line: string): string[] {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    const isCsvExt = file.name.toLowerCase().endsWith(".csv");
+    const mime = (file.type || "").toLowerCase();
+    const isAllowedMime =
+      !mime ||
+      mime === "text/csv" ||
+      mime === "application/csv" ||
+      mime === "application/vnd.ms-excel" ||
+      mime === "text/plain";
+
+    if (!isCsvExt || !isAllowedMime) {
+      addToast("error", `Invalid file type "${file.name}". Please select a valid .csv file.`);
+      e.target.value = "";
+      return;
+    }
+
     setCsvFileName(file.name);
     const reader = new FileReader();
 
@@ -563,10 +592,11 @@ function parseCsvLine(line: string): string[] {
       }
 
       const parsed: Partial<Lead>[] = [];
+      const invalidRows: CsvInvalidRow[] = [];
       const defaultMagnet = magnetPages.length > 0 ? magnetPages[0].name : "Imported Magnet";
 
       const firstRowCols = parseCsvLine(lines[0]);
-      const hasEmailInFirstRow = firstRowCols.some((col) => col.includes("@"));
+      const hasEmailInFirstRow = firstRowCols.some((col) => isValidEmailAddress(col.trim()));
       const isHeaderRow =
         !hasEmailInFirstRow &&
         firstRowCols.some((col) => {
@@ -638,21 +668,43 @@ function parseCsvLine(line: string): string[] {
       const startIndex = isHeaderRow ? 1 : 0;
 
       for (let i = startIndex; i < lines.length; i++) {
+        const rowNumber = i + 1;
         const cols = parseCsvLine(lines[i]);
         if (cols.length === 0 || cols.every((c) => !c)) continue;
 
         // Find Email
         let email = "";
-        if (emailIndex !== -1 && cols[emailIndex] && cols[emailIndex].includes("@")) {
-          email = cols[emailIndex].trim();
+        if (emailIndex !== -1) {
+          email = (cols[emailIndex] ?? "").trim();
         } else {
-          const foundIdx = cols.findIndex((c) => c.includes("@"));
-          if (foundIdx !== -1) {
-            email = cols[foundIdx].trim();
+          const validIdx = cols.findIndex((c) => isValidEmailAddress(c.trim()));
+          if (validIdx !== -1) {
+            email = cols[validIdx].trim();
+          } else {
+            const candidateIdx = cols.findIndex((c) => c.includes("@"));
+            if (candidateIdx !== -1) {
+              email = cols[candidateIdx].trim();
+            }
           }
         }
 
-        if (!email || !email.includes("@")) continue;
+        if (!email) {
+          invalidRows.push({
+            rowNumber,
+            email: "(missing)",
+            reason: "Missing email address",
+          });
+          continue;
+        }
+
+        if (!isValidEmailAddress(email)) {
+          invalidRows.push({
+            rowNumber,
+            email,
+            reason: "Invalid email format",
+          });
+          continue;
+        }
 
         // Find Name
         let name = "";
@@ -732,11 +784,19 @@ function parseCsvLine(line: string): string[] {
       }
 
       if (parsed.length === 0) {
-        addToast("error", "Could not find valid email addresses in CSV.");
+        if (invalidRows.length > 0) {
+          addToast(
+            "error",
+            `No valid leads found. Rejected ${invalidRows.length} invalid row${invalidRows.length === 1 ? "" : "s"} (invalid or missing email).`
+          );
+        } else {
+          addToast("error", "Could not find valid email addresses in CSV.");
+        }
         return;
       }
 
       setImportedLeadsPreview(parsed);
+      setCsvInvalidRows(invalidRows);
       setShowImportModal(true);
     };
 
@@ -754,9 +814,17 @@ function parseCsvLine(line: string): string[] {
       setLeads(updated);
       saveLeads(updated);
 
-      addToast("success", `Successfully imported ${fullLeads.length} leads!`);
+      if (csvInvalidRows.length > 0) {
+        addToast(
+          "success",
+          `Imported ${fullLeads.length} valid lead${fullLeads.length === 1 ? "" : "s"} (${csvInvalidRows.length} invalid row${csvInvalidRows.length === 1 ? "" : "s"} skipped).`
+        );
+      } else {
+        addToast("success", `Successfully imported ${fullLeads.length} leads!`);
+      }
       setShowImportModal(false);
       setImportedLeadsPreview([]);
+      setCsvInvalidRows([]);
       setCsvFileName("");
     } catch (err) {
       console.error("Failed to import CSV", err);
@@ -764,7 +832,7 @@ function parseCsvLine(line: string): string[] {
     } finally {
       setIsImporting(false);
     }
-  }, [importedLeadsPreview, leads, addToast]);
+  }, [importedLeadsPreview, csvInvalidRows, leads, addToast]);
 
   const copyEmailToClipboard = useCallback(
     (emailStr: string) => {
@@ -1889,9 +1957,13 @@ function parseCsvLine(line: string): string[] {
         {/* 2. Import CSV Preview Modal */}
         <ImportCsvModal
           isOpen={showImportModal}
-          onClose={() => setShowImportModal(false)}
+          onClose={() => {
+            setShowImportModal(false);
+            setCsvInvalidRows([]);
+          }}
           csvFileName={csvFileName}
           importedLeadsPreview={importedLeadsPreview}
+          invalidRows={csvInvalidRows}
           isImporting={isImporting}
           onConfirmImport={confirmCSVImport}
         />

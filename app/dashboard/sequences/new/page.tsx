@@ -30,6 +30,8 @@ export default function NewSequence() {
   const [subject, setSubject] = useState("");
   const [selectedPageId, setSelectedPageId] = useState("");
   const [pages, setPages] = useState<MagnetPage[]>([]);
+  const [sequences, setSequences] = useState<Sequence[]>([]);
+  const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -53,17 +55,28 @@ export default function NewSequence() {
     const localAccount = loadAccount();
     if (localAccount) setAccount(localAccount);
     const localPages = loadPages();
+    const localSeqs = loadSequences();
+    setSequences(localSeqs);
+
+    const hasSeq = (p: MagnetPage, seqList: Sequence[]) =>
+      seqList.some((s) => s.pageId === p.id) ||
+      Boolean(p.sequenceEnabled || (p.sequenceEmails && p.sequenceEmails.length > 0));
+
     if (localPages.length > 0) {
       setPages(localPages);
-      if (localPages[0]) setSelectedPageId(localPages[0].id);
+      const firstAvailable = localPages.find((p) => !hasSeq(p, localSeqs));
+      if (firstAvailable) setSelectedPageId(firstAvailable.id);
     }
 
     syncWithDatabase().then((data) => {
       if (data) {
+        const remoteSeqs = data.sequences || localSeqs;
+        setSequences(remoteSeqs);
         if (data.pages) {
           setPages(data.pages);
           if (data.pages.length > 0 && !selectedPageId) {
-            setSelectedPageId(data.pages[0].id);
+            const firstAvailable = data.pages.find((p: MagnetPage) => !hasSeq(p, remoteSeqs));
+            if (firstAvailable) setSelectedPageId(firstAvailable.id);
           }
         }
         if (data.account) setAccount(data.account);
@@ -71,10 +84,31 @@ export default function NewSequence() {
     });
   }, []);
 
+  const pagesWithSequence = useMemo(() => {
+    const ids = new Set<string>();
+    for (const s of sequences) {
+      if (s.pageId) ids.add(s.pageId);
+    }
+    for (const p of pages) {
+      if (p.sequenceEnabled || (p.sequenceEmails && p.sequenceEmails.length > 0)) {
+        ids.add(p.id);
+      }
+    }
+    return ids;
+  }, [sequences, pages]);
+
   function create(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
 
+    if (selectedPageId && pagesWithSequence.has(selectedPageId)) {
+      const existingPage = pages.find((p) => p.id === selectedPageId);
+      const label = existingPage?.name || existingPage?.pdfTitle || "this funnel";
+      setDuplicateError(`"${label}" already has a sequence. Edit the existing sequence or choose another funnel / Standalone.`);
+      return;
+    }
+
+    setDuplicateError(null);
     setIsSubmitting(true);
 
     const isStandalone = !selectedPageId;
@@ -363,6 +397,11 @@ export default function NewSequence() {
                                       <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
                                         {p.name || "Untitled Landing Page"}
                                       </span>
+                                      {pagesWithSequence.has(p.id) && (
+                                        <span className="rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                                          Has sequence
+                                        </span>
+                                      )}
                                       {p.status === "live" ? (
                                         <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                           Live
@@ -427,6 +466,11 @@ export default function NewSequence() {
                                       <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
                                         {p.name || p.pdfTitle || "Locked PDF"}
                                       </span>
+                                      {pagesWithSequence.has(p.id) && (
+                                        <span className="rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                                          Has sequence
+                                        </span>
+                                      )}
                                       {p.status === "live" ? (
                                         <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                           Live
@@ -542,6 +586,12 @@ export default function NewSequence() {
                 </div>
               </div>
             </div>
+
+            {(duplicateError || (selectedPageId && pagesWithSequence.has(selectedPageId))) && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                {duplicateError || "This funnel already has a sequence. Edit the existing sequence or choose another funnel / Standalone."}
+              </div>
+            )}
 
             {/* Bottom Actions */}
             <div className="pt-3 border-t border-zinc-100 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">

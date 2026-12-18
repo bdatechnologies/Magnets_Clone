@@ -2,15 +2,22 @@
 
 import React, { memo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileSpreadsheet, X, Check, Loader2 } from "lucide-react";
+import { FileSpreadsheet, X, Check, Loader2, AlertTriangle } from "lucide-react";
 import type { Lead } from "@/lib/data";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
+
+export interface CsvInvalidRow {
+  rowNumber: number;
+  email: string;
+  reason: string;
+}
 
 interface ImportCsvModalProps {
   isOpen: boolean;
   onClose: () => void;
   csvFileName: string;
   importedLeadsPreview: Partial<Lead>[];
+  invalidRows?: CsvInvalidRow[];
   isImporting: boolean;
   onConfirmImport: () => void;
 }
@@ -20,6 +27,7 @@ export const ImportCsvModal = memo(function ImportCsvModal({
   onClose,
   csvFileName,
   importedLeadsPreview,
+  invalidRows = [],
   isImporting,
   onConfirmImport,
 }: ImportCsvModalProps) {
@@ -80,10 +88,40 @@ export const ImportCsvModal = memo(function ImportCsvModal({
               <p className="text-xs text-zinc-600 dark:text-zinc-300">
                 Ready to import{" "}
                 <strong className="text-emerald-600 dark:text-emerald-400 font-bold">
-                  {importedLeadsPreview.length} contacts
+                  {importedLeadsPreview.length} valid contact{importedLeadsPreview.length === 1 ? "" : "s"}
                 </strong>{" "}
-                from your CSV file. Preview below:
+                from your CSV file.
+                {invalidRows.length > 0 && (
+                  <>
+                    {" "}
+                    <strong className="text-amber-600 dark:text-amber-400 font-bold">
+                      {invalidRows.length} invalid row{invalidRows.length === 1 ? "" : "s"}
+                    </strong>{" "}
+                    will be skipped.
+                  </>
+                )}
               </p>
+
+              {invalidRows.length > 0 && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Skipped {invalidRows.length} invalid row{invalidRows.length === 1 ? "" : "s"} (invalid or missing email)
+                    </span>
+                  </div>
+                  <ul className="space-y-0.5 text-[11px] text-amber-700 dark:text-amber-300/90 pl-5 list-disc">
+                    {invalidRows.slice(0, 3).map((row, idx) => (
+                      <li key={idx} className="truncate">
+                        Row {row.rowNumber}: &quot;{row.email}&quot; — {row.reason}
+                      </li>
+                    ))}
+                    {invalidRows.length > 3 && (
+                      <li className="italic">+ {invalidRows.length - 3} more invalid rows</li>
+                    )}
+                  </ul>
+                </div>
+              )}
 
               <div className="max-h-52 overflow-y-auto rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#121212] p-3 divide-y divide-zinc-200/60 dark:divide-white/5">
                 {importedLeadsPreview.slice(0, 5).map((previewLead, idx) => (

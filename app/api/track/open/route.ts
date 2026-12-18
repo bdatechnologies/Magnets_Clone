@@ -37,9 +37,20 @@ export async function GET(req: NextRequest) {
       // stepId is intentionally NOT replaced by sequenceId as a fallback: doing so
       // would cause Step 2's open to match Step 1's existing record and be silently dropped.
       let isNewOpen = false;
+      let alreadyOpenedSequence = false;
       const canDedup = !!(leadId || recipient);
 
       if (canDedup) {
+        if (sequenceId) {
+          const seqIdentityFilter: Record<string, string> = {
+            eventType: "opened",
+            sequenceId,
+          };
+          if (leadId) seqIdentityFilter.leadId = leadId;
+          else seqIdentityFilter.recipientEmail = recipient;
+          alreadyOpenedSequence = Boolean(await EmailEventModel.exists(seqIdentityFilter));
+        }
+
         const dedupeFilter: Record<string, string> = { eventType: "opened" };
         if (leadId) dedupeFilter.leadId = leadId;
         else dedupeFilter.recipientEmail = recipient;
@@ -114,8 +125,9 @@ export async function GET(req: NextRequest) {
         await targetLead.save();
       }
 
-      // 3. Increment sequence stats only for genuinely new opens — not re-opens or prefetches
-      if (isNewOpen && sequenceId) {
+      // 3. Increment sequence stats only once per unique lead opening the sequence
+      // (so multi-step opens do not inflate stats.opened above stats.delivered).
+      if (isNewOpen && sequenceId && !alreadyOpenedSequence) {
         await SequenceModel.updateOne(
           { id: sequenceId },
           { $inc: { "stats.opened": 1 } }

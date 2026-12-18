@@ -304,12 +304,15 @@ export default function SequencesPage() {
                 l.status === "delivered" ||
                 l.status === "opened" ||
                 l.status === "completed" ||
-                l.status === "replied"
+                l.status === "replied" ||
+                l.opened ||
+                (l.openedSteps && l.openedSteps.length > 0)
             ).length || (signupCount > 0 ? signupCount : 0);
 
-          const openedCount = associatedLeads.filter(
+          const rawOpenedCount = associatedLeads.filter(
             (l) => l.opened || l.status === "opened" || l.status === "replied" || (l.openedSteps && l.openedSteps.length > 0)
           ).length;
+          const openedCount = Math.min(rawOpenedCount, deliveredCount);
 
           const completedCount = associatedLeads.filter(
             (l) =>
@@ -398,27 +401,30 @@ export default function SequencesPage() {
           (l) => (s.pageId && l.pageId === s.pageId) || l.sequence === s.name
         );
         if (associatedLeads.length > 0) {
-          const liveOpened = associatedLeads.filter(
+          const liveOpenedRaw = associatedLeads.filter(
             (l) => l.opened || l.status === "opened" || l.status === "replied" || (l.openedSteps && l.openedSteps.length > 0)
           ).length;
-          const liveDelivered =
+          const liveDeliveredRaw =
             associatedLeads.filter(
               (l) =>
                 l.status === "delivered" ||
                 l.status === "opened" ||
                 l.status === "completed" ||
-                l.status === "replied"
+                l.status === "replied" ||
+                l.opened ||
+                (l.openedSteps && l.openedSteps.length > 0)
             ).length || s.stats.delivered;
           const liveCompleted = associatedLeads.filter(
             (l) =>
               l.status === "completed" ||
               (l.sequenceStep && l.sequenceStep.toLowerCase().includes("completed"))
           ).length;
+          const finalDelivered = Math.max(s.stats.delivered || 0, liveDeliveredRaw);
           s.stats = {
             ...s.stats,
             signedUp: Math.max(s.stats.signedUp || 0, associatedLeads.length),
-            delivered: Math.max(s.stats.delivered || 0, liveDelivered),
-            opened: liveOpened,
+            delivered: finalDelivered,
+            opened: Math.min(liveOpenedRaw, finalDelivered),
             completed: Math.max(s.stats.completed || 0, liveCompleted),
           };
 
@@ -453,6 +459,12 @@ export default function SequencesPage() {
               }
               return { ...e, sent: stepDelivered, opened: stepOpened };
             });
+          }
+        } else if (s.stats) {
+          // Clamp stale stats so unique opened never exceeds delivered
+          const safeDelivered = s.stats.delivered || 0;
+          if ((s.stats.opened || 0) > safeDelivered) {
+            s.stats = { ...s.stats, opened: safeDelivered };
           }
         }
         // If attached to a funnel that is currently in Draft, keep the sequence status in Draft as well
@@ -603,9 +615,29 @@ export default function SequencesPage() {
     );
   }, [lockedPdfPagesList, magnetSearchQuery]);
 
+  const pagesWithSequence = useMemo(() => {
+    const ids = new Set<string>();
+    for (const s of sequences) {
+      if (s.pageId) ids.add(s.pageId);
+    }
+    for (const p of pages) {
+      if (p.sequenceEnabled || (p.sequenceEmails && p.sequenceEmails.length > 0)) {
+        ids.add(p.id);
+      }
+    }
+    return ids;
+  }, [sequences, pages]);
+
   const handleCreateSequence = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSeqName.trim() || isCreatingSeq) return;
+
+    if (selectedPageId && pagesWithSequence.has(selectedPageId)) {
+      const existingPage = pages.find((p) => p.id === selectedPageId);
+      const label = existingPage?.name || existingPage?.pdfTitle || "this funnel";
+      showToast(`"${label}" already has a sequence. Edit the existing sequence or choose another funnel.`);
+      return;
+    }
 
     setIsCreatingSeq(true);
 
@@ -696,7 +728,7 @@ export default function SequencesPage() {
       totalReplied += seq.stats.replied || 0;
     }
 
-    const openRate = totalDelivered > 0 ? Math.round((totalOpened / totalDelivered) * 100) : 0;
+    const openRate = totalDelivered > 0 ? Math.min(100, Math.round((totalOpened / totalDelivered) * 100)) : 0;
     const completionRate = totalSignedUp > 0 ? Math.round((totalCompleted / totalSignedUp) * 100) : 0;
     const replyRate = totalDelivered > 0 ? Math.round((totalReplied / totalDelivered) * 100) : 0;
 
@@ -741,7 +773,7 @@ export default function SequencesPage() {
         totalOpened += s.stats?.opened || 0;
         totalCompleted += s.stats?.completed || 0;
       }
-      const openRate = totalDelivered > 0 ? Math.round((totalOpened / totalDelivered) * 100) : 0;
+      const openRate = totalDelivered > 0 ? Math.min(100, Math.round((totalOpened / totalDelivered) * 100)) : 0;
       return { totalSignedUp, totalDelivered, totalOpened, totalCompleted, liveCount, openRate };
     };
 
@@ -1546,7 +1578,7 @@ export default function SequencesPage() {
                         {filteredSequences.map((seq) => {
                           const { signedUp, delivered, opened, replied } = seq.stats;
                           const completed = seq.stats.completed || (delivered > 0 ? delivered : 0);
-                          const openRate = delivered > 0 ? Math.round((opened / delivered) * 100) : 0;
+                          const openRate = delivered > 0 ? Math.min(100, Math.round((opened / delivered) * 100)) : 0;
                           const linkHref = `/dashboard/sequences/${seq.id}`;
                           const attachedPage = seq.pageId ? pages.find((p) => p.id === seq.pageId) : null;
                           const isStandalone = !seq.pageId || !attachedPage;
@@ -1889,7 +1921,7 @@ export default function SequencesPage() {
                           {filteredSequences.map((seq) => {
                             const { signedUp, delivered, opened, replied } = seq.stats;
                             const completed = seq.stats.completed || (delivered > 0 ? delivered : 0);
-                            const openRate = delivered > 0 ? Math.round((opened / delivered) * 100) : 0;
+                            const openRate = delivered > 0 ? Math.min(100, Math.round((opened / delivered) * 100)) : 0;
                             const linkHref = `/dashboard/sequences/${seq.id}`;
                             const attachedPage = seq.pageId ? pages.find((p) => p.id === seq.pageId) : null;
                             const isStandalone = !seq.pageId || !attachedPage;
@@ -2353,6 +2385,7 @@ export default function SequencesPage() {
                             <div className="mt-1 space-y-1">
                               {filteredLandingPages.map((p) => {
                                 const isSelected = selectedPageId === p.id;
+                                const alreadyHasSeq = pagesWithSequence.has(p.id);
                                 return (
                                   <button
                                     key={p.id}
@@ -2375,6 +2408,11 @@ export default function SequencesPage() {
                                       <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
                                         {p.name || "Untitled Page"}
                                       </span>
+                                      {alreadyHasSeq && (
+                                        <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                                          Has sequence
+                                        </span>
+                                      )}
                                     </div>
                                     {isSelected && <Check className="h-3.5 w-3.5 text-[#0066B2] dark:text-[#38BDF8] shrink-0" />}
                                   </button>
@@ -2393,6 +2431,7 @@ export default function SequencesPage() {
                             <div className="mt-1 space-y-1">
                               {filteredLockedPdfPages.map((p) => {
                                 const isSelected = selectedPageId === p.id;
+                                const alreadyHasSeq = pagesWithSequence.has(p.id);
                                 return (
                                   <button
                                     key={p.id}
@@ -2415,6 +2454,11 @@ export default function SequencesPage() {
                                       <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
                                         {p.name || p.pdfTitle || "Locked PDF"}
                                       </span>
+                                      {alreadyHasSeq && (
+                                        <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                                          Has sequence
+                                        </span>
+                                      )}
                                     </div>
                                     {isSelected && <Check className="h-3.5 w-3.5 text-[#0066B2] dark:text-[#38BDF8] shrink-0" />}
                                   </button>
@@ -2493,6 +2537,12 @@ export default function SequencesPage() {
                     </div>
                   </div>
                 </div>
+
+                {selectedPageId && pagesWithSequence.has(selectedPageId) && (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+                    This funnel already has a sequence. Edit the existing sequence or choose another funnel / Standalone.
+                  </div>
+                )}
 
                 {/* Bottom Actions */}
                 <div className="pt-2 flex items-center justify-end gap-2.5">
