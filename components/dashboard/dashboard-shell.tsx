@@ -98,6 +98,12 @@ const getDashboardPageInfo = (pathname: string, defaultTitle?: string) => {
   return { title: defaultTitle || "Dashboard", icon: LayoutDashboard };
 };
 
+// Last presence ping, shared by every mount of the shell: re-mounts, quick route changes and
+// tab switches must not each send their own ping (QA I-14: bursts of /api/user-presence).
+const presencePing = { at: 0, page: "" };
+const PRESENCE_MIN_GAP_MS = 20_000; // same page
+const PRESENCE_PAGE_GAP_MS = 3_000; // a different page
+
 function ejectSuspendedOrExpired(suspended = false) {
   if (typeof window === "undefined") return;
   try {
@@ -673,6 +679,11 @@ export default function DashboardShell({
 
     const ping = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const now = Date.now();
+      const gap = presencePing.page === pathname ? PRESENCE_MIN_GAP_MS : PRESENCE_PAGE_GAP_MS;
+      if (now - presencePing.at < gap) return;
+      presencePing.at = now;
+      presencePing.page = pathname;
       fetch("/api/user-presence", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

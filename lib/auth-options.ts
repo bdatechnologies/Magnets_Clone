@@ -7,6 +7,7 @@ import { determineRoleForEmail } from "@/lib/roles";
 import { sanitizeRedirect } from "@/lib/redirect";
 import { isReservedUsername } from "@/lib/reserved-usernames";
 import { getGeoFromHeaders } from "@/lib/geo";
+import { sendNewSignupAdminAlert } from "@/lib/email-alerts";
 
 /** True when the OAuth provider itself confirms the user owns this email address. */
 function isProviderEmailVerified(provider: string | undefined, profile: any): boolean {
@@ -128,12 +129,15 @@ export const authOptions: NextAuthOptions = {
             console.error("[auth] Geo lookup failed during OAuth sign-up:", e);
           }
 
+          const createdRole = determineRoleForEmail(cleanEmail);
+          const createdName = user.name || (isLinkedIn ? "LinkedIn User" : "Google User");
+
           await AccountModel.create({
-            name: user.name || (isLinkedIn ? "LinkedIn User" : "Google User"),
+            name: createdName,
             email: cleanEmail,
             username: generatedUsername,
             password: "",
-            role: determineRoleForEmail(cleanEmail),
+            role: createdRole,
             plan: "Free",
             brandColor: "#0066B2",
             logo: null,
@@ -157,6 +161,23 @@ export const authOptions: NextAuthOptions = {
               linkedinProfileId: oauthAccount.providerAccountId || "",
             }),
           });
+
+          const alertResult = await sendNewSignupAdminAlert({
+            userEmail: cleanEmail,
+            userName: createdName,
+            username: generatedUsername,
+            signupMethod: isLinkedIn ? "LinkedIn" : "Google",
+            plan: "Free",
+            role: createdRole,
+            country: geo.country,
+            region: geo.region,
+            city: geo.city,
+            ip: geo.ip,
+            emailVerified: providerVerified,
+          }).catch((err) => ({ success: false, error: String(err) }));
+          if (!alertResult.success) {
+            console.error("[signup] Admin new-signup alert email failed:", alertResult.error);
+          }
         } else {
           let modified = false;
           if (userAvatar && existing.avatar !== userAvatar) {

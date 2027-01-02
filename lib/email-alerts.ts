@@ -1,4 +1,5 @@
 import { sendMail } from "@/lib/email";
+import { isValidEmailAddress } from "@/lib/email-guard";
 
 export interface LeadAlertPayload {
   /** Inbox the alert is delivered to (the account email or its verified notifyEmail). */
@@ -176,5 +177,219 @@ export async function sendInstantLeadAlert(payload: LeadAlertPayload): Promise<{
     },
     (payload.senderEmail || ownerEmail).trim()
   );
+}
+
+export interface NewSignupAlertPayload {
+  userEmail: string;
+  userName?: string;
+  username?: string;
+  signupMethod: "Email & Password" | "Google" | "LinkedIn";
+  plan?: string;
+  role?: string;
+  country?: string;
+  region?: string;
+  city?: string;
+  ip?: string;
+  emailVerified?: boolean;
+  signedUpAt?: string;
+}
+
+/**
+ * Resolves the admin recipient(s) for new-signup notifications.
+ * Defaults strictly to rudranath@bda.co.in; can be overridden via NEW_SIGNUP_NOTIFY_EMAILS (comma-separated).
+ */
+export function getNewSignupAlertRecipients(): string[] {
+  const custom = process.env.NEW_SIGNUP_NOTIFY_EMAILS;
+  const rawList = custom && custom.trim()
+    ? custom.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)
+    : ["rudranath@bda.co.in"];
+
+  return Array.from(new Set(rawList.filter((e) => isValidEmailAddress(e))));
+}
+
+/**
+ * Sends a structured notification email to platform admins whenever a user signs up for the first time.
+ * Dispatches through the platform SMTP server so it does not depend on any user's connected sender.
+ */
+export async function sendNewSignupAdminAlert(
+  payload: NewSignupAlertPayload
+): Promise<{ success: boolean; error?: string }> {
+  const recipients = getNewSignupAlertRecipients();
+  if (recipients.length === 0) {
+    return { success: false, error: "No valid admin recipient email configured for signup alerts." };
+  }
+
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://funnels.co.in").replace(/\/$/, "");
+  const logoUrl = `${appUrl}/brand/custom-logo-light.png`;
+
+  const rawName = payload.userName?.trim() || "New User";
+  const rawEmail = payload.userEmail.trim().toLowerCase();
+  const safeName = escapeHtml(rawName);
+  const safeEmail = escapeHtml(rawEmail);
+  const safeUsername = escapeHtml(payload.username?.trim() || "—");
+  const safeMethod = escapeHtml(payload.signupMethod);
+  const safePlan = escapeHtml(payload.plan || "Free");
+  const safeRole = escapeHtml(payload.role === "super_admin" ? "Super Admin" : "User");
+  const safeVerified = payload.emailVerified ? "Verified" : "Pending verification";
+  const safeIp = escapeHtml(payload.ip?.trim() || "—");
+
+  const locationParts = [payload.city, payload.region, payload.country]
+    .map((p) => (p || "").trim())
+    .filter(Boolean);
+  const safeLocation = escapeHtml(locationParts.length > 0 ? locationParts.join(", ") : "Unknown");
+
+  const formattedTime =
+    payload.signedUpAt ||
+    `${new Date().toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    })} IST`;
+  const safeSignedUpAt = escapeHtml(formattedTime);
+
+  const adminUserUrl = `${appUrl}/admin/users/${encodeURIComponent(rawEmail)}`;
+  const initial = (rawName || rawEmail || "U").charAt(0).toUpperCase();
+
+  const htmlContent = `
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no">
+  <title>Funnels — New user signed up</title>
+  <!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
+  <style>
+    body, table, td, a { -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
+    table, td { mso-table-lspace:0pt; mso-table-rspace:0pt; }
+    table { border-collapse:collapse; }
+    a { text-decoration:none; }
+    @media screen and (max-width:620px) {
+      .outer-pad { padding:24px 12px !important; }
+      .content-pad { padding-left:24px !important; padding-right:24px !important; }
+      .headline { font-size:24px !important; line-height:32px !important; }
+      .detail-label { width:110px !important; }
+      .cta { display:block !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;width:100%;background-color:#f4f5f6;font-family:Arial,Helvetica,sans-serif;color:#17212f;">
+  <div style="display:none;font-size:1px;line-height:1px;color:#f4f5f6;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${safeName} (${safeEmail}) just registered on Funnels via ${safeMethod}.</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#f4f5f6;">
+    <tr><td align="center" class="outer-pad" style="text-align:center;padding:40px 20px;">
+      <!--[if mso]><table role="presentation" width="600" align="center" style="margin-left:auto;margin-right:auto;"><tr><td style="text-align:left;"><![endif]-->
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;margin-left:auto;margin-right:auto;">
+        <tr><td style="text-align:center;padding:0 0 24px;">
+          <a href="${appUrl}" target="_blank" style="text-decoration:none;display:inline-block;">
+            <img
+              src="${logoUrl}"
+              alt="Funnels"
+              height="28"
+              style="height:28px;width:auto;max-height:32px;display:block;margin:0 auto;border:0;outline:none;"
+            />
+          </a>
+        </td></tr>
+        <tr><td style="text-align:left;background-color:#ffffff;border:1px solid #e2e7ee;border-radius:4px;overflow:hidden;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;">
+            <tr><td height="4" style="text-align:left;height:3px;background-color:#0066cc;font-size:0;line-height:0;">&nbsp;</td></tr>
+            <tr><td class="content-pad" style="text-align:left;padding:32px 40px 0;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                <tr><td style="text-align:left;padding:5px 10px;background-color:#ecfdf5;border:1px solid #a7f3d0;border-radius:4px;color:#047857;font-size:10px;line-height:16px;font-weight:bold;letter-spacing:1px;">NEW USER SIGNUP</td></tr>
+              </table>
+              <h1 class="headline" style="margin:18px 0 12px;font-size:26px;line-height:34px;font-weight:bold;color:#17212f;">A new user just joined Funnels</h1>
+              <p style="margin:0;font-size:15px;line-height:24px;color:#647185;"><strong style="color:#17212f;">${safeName}</strong> created a new account using <strong style="color:#17212f;">${safeMethod}</strong>. Here are their registration details.</p>
+            </td></tr>
+            <tr><td class="content-pad" style="text-align:left;padding:24px 40px 0;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#ffffff;border:1px solid #e2e7ee;border-radius:4px;">
+                <tr><td style="text-align:left;padding:20px 20px 16px;">
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;">
+                    <tr>
+                      <td width="44" valign="top" style="text-align:left;width:44px;">
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td width="44" height="44" align="center" style="text-align:center;width:44px;height:44px;background-color:#eff6ff;border-radius:22px;color:#0066cc;font-size:19px;line-height:44px;font-weight:bold;">${initial}</td></tr></table>
+                      </td>
+                      <td style="text-align:left;padding-left:12px;word-break:break-word;">
+                        <p style="margin:0 0 3px;font-size:16px;line-height:22px;font-weight:bold;color:#17212f;">${safeName}</p>
+                        <a href="mailto:${safeEmail}" style="font-size:13px;line-height:20px;color:#0066cc;text-decoration:none;word-break:break-all;">${safeEmail}</a>
+                      </td>
+                    </tr>
+                  </table>
+                </td></tr>
+                <tr><td style="text-align:left;padding:0 20px;"><table role="presentation" width="100%" style="width:100%;"><tr><td height="1" style="text-align:left;height:1px;background-color:#e2e7ee;font-size:0;line-height:0;">&nbsp;</td></tr></table></td></tr>
+                <tr><td style="text-align:left;padding:16px 20px 20px;">
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;table-layout:fixed;">
+                    <tr>
+                      <td class="detail-label" width="132" valign="top" style="text-align:left;width:132px;padding:5px 10px 5px 0;font-size:12px;line-height:19px;color:#647185;">Email address</td>
+                      <td valign="top" style="text-align:left;padding:5px 0;font-size:12px;line-height:19px;color:#17212f;word-break:break-all;">${safeEmail}</td>
+                    </tr>
+                    <tr>
+                      <td class="detail-label" width="132" valign="top" style="text-align:left;width:132px;padding:5px 10px 5px 0;font-size:12px;line-height:19px;color:#647185;">Full name</td>
+                      <td style="text-align:left;padding:5px 0;font-size:12px;line-height:19px;color:#17212f;">${safeName}</td>
+                    </tr>
+                    <tr>
+                      <td class="detail-label" width="132" valign="top" style="text-align:left;width:132px;padding:5px 10px 5px 0;font-size:12px;line-height:19px;color:#647185;">Username</td>
+                      <td style="text-align:left;padding:5px 0;font-size:12px;line-height:19px;color:#17212f;">@${safeUsername}</td>
+                    </tr>
+                    <tr>
+                      <td class="detail-label" width="132" valign="top" style="text-align:left;width:132px;padding:5px 10px 5px 0;font-size:12px;line-height:19px;color:#647185;">Signup method</td>
+                      <td style="text-align:left;padding:5px 0;font-size:12px;line-height:19px;color:#17212f;">${safeMethod}</td>
+                    </tr>
+                    <tr>
+                      <td class="detail-label" width="132" valign="top" style="text-align:left;width:132px;padding:5px 10px 5px 0;font-size:12px;line-height:19px;color:#647185;">Email status</td>
+                      <td style="text-align:left;padding:5px 0;font-size:12px;line-height:19px;color:#17212f;">${safeVerified}</td>
+                    </tr>
+                    <tr>
+                      <td class="detail-label" width="132" valign="top" style="text-align:left;width:132px;padding:5px 10px 5px 0;font-size:12px;line-height:19px;color:#647185;">Plan / Role</td>
+                      <td style="text-align:left;padding:5px 0;font-size:12px;line-height:19px;color:#17212f;">${safePlan} &middot; ${safeRole}</td>
+                    </tr>
+                    <tr>
+                      <td class="detail-label" width="132" valign="top" style="text-align:left;width:132px;padding:5px 10px 5px 0;font-size:12px;line-height:19px;color:#647185;">Location</td>
+                      <td style="text-align:left;padding:5px 0;font-size:12px;line-height:19px;color:#17212f;">${safeLocation}</td>
+                    </tr>
+                    <tr>
+                      <td class="detail-label" width="132" valign="top" style="text-align:left;width:132px;padding:5px 10px 5px 0;font-size:12px;line-height:19px;color:#647185;">IP address</td>
+                      <td style="text-align:left;padding:5px 0;font-size:12px;line-height:19px;color:#17212f;">${safeIp}</td>
+                    </tr>
+                    <tr>
+                      <td class="detail-label" width="132" valign="top" style="text-align:left;width:132px;padding:5px 10px 5px 0;font-size:12px;line-height:19px;color:#647185;">Signed up at</td>
+                      <td style="text-align:left;padding:5px 0;font-size:12px;line-height:19px;color:#17212f;">${safeSignedUpAt}</td>
+                    </tr>
+                  </table>
+                </td></tr>
+              </table>
+            </td></tr>
+            <tr><td class="content-pad" style="text-align:left;padding:24px 40px 0;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                <tr><td align="center" style="border-radius:4px;background-color:#0066cc;">
+                  <a class="cta" href="${adminUserUrl}" target="_blank" style="display:inline-block;padding:11px 22px;font-size:13px;line-height:18px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:4px;">View user in Admin Panel</a>
+                </td></tr>
+              </table>
+            </td></tr>
+            <tr><td class="content-pad" style="text-align:left;padding:28px 40px 24px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;">
+                <tr><td style="text-align:left;border-top:1px solid #e2e7ee;padding-top:20px;font-size:11px;line-height:18px;color:#7c8798;text-align:center;">You&rsquo;re receiving this admin alert because a new user registered on Funnels.</td></tr>
+              </table>
+            </td></tr>
+          </table>
+        </td></tr>
+        <tr><td align="center" style="text-align:center;padding-top:22px;font-size:11px;line-height:18px;color:#7c8798;">Funnels<span style="color:#b3bdca;"> &nbsp;/&nbsp; </span> Admin notifications</td></tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td></tr>
+  </table>
+</body>
+</html>
+  `;
+
+  return sendMail({
+    to: recipients,
+    subject: `New Signup: ${rawName} (${rawEmail}) via ${payload.signupMethod}`,
+    html: htmlContent,
+    isTransactional: true,
+  });
 }
 

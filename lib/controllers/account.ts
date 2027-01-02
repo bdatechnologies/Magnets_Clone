@@ -5,6 +5,7 @@ import { clearAuthCookie, setAuthCookie, hasRecentOAuthLogin } from "@/lib/auth"
 import { hashPassword, comparePassword } from "@/lib/auth-helpers";
 import { deleteCloudinaryAssets } from "@/lib/cloudinary";
 import { sendMail } from "@/lib/email";
+import { sendNewSignupAdminAlert } from "@/lib/email-alerts";
 import { determineRoleForEmail } from "@/lib/roles";
 import { cleanDomain as sanitizeDomain, formatSubdomain, removeDomainFromVercel } from "@/lib/domain-verify";
 import { revokeGmailAccess } from "@/lib/gmail-oauth";
@@ -477,9 +478,27 @@ export async function handleSaveAccount(data: any, authEmail: string | null, req
     account = await AccountModel.create(newAccountData);
 
     // A failed send must not fail the signup: the "check your inbox" page can resend.
-    const verifyResult = await issueEmailVerification(account).catch((err) => ({ success: false, error: String(err) }));
+    const [verifyResult, adminAlertResult] = await Promise.all([
+      issueEmailVerification(account).catch((err) => ({ success: false, error: String(err) })),
+      sendNewSignupAdminAlert({
+        userEmail: normalizedEmail,
+        userName: newAccountData.name,
+        username: uniqueUsername,
+        signupMethod: "Email & Password",
+        plan: newAccountData.plan,
+        role: newAccountData.role,
+        country: geo.country,
+        region: geo.region,
+        city: geo.city,
+        ip: geo.ip,
+        emailVerified: false,
+      }).catch((err) => ({ success: false, error: String(err) })),
+    ]);
     if (!verifyResult.success) {
       console.error("[signup] Verification email failed:", verifyResult.error);
+    }
+    if (!adminAlertResult.success) {
+      console.error("[signup] Admin new-signup alert email failed:", adminAlertResult.error);
     }
   }
 

@@ -633,10 +633,10 @@ topics:
       - "Do you have promo codes or coupons?"
       - "What happens when my free trial expires?"
     answer: >
-      Funnels starts with a 14-day free trial with full access to create and publish funnels, upload and host locked PDFs, capture leads, send delivery emails, use the AI page generator, and host on yourname.funnels.app.
+      Funnels starts with a 14-day free trial with full access to create and publish funnels, upload and host locked PDFs, capture leads, send delivery emails, use the AI page generator, and host on funnels.co.in/<username>/<slug>.
       After the 14-day trial, the Pro monthly plan is ₹299/month in India (or $5/month globally), billed via Chargebee (supporting UPI, NetBanking, and Cards) with promo/coupon code support at checkout.
     details:
-      - "Free Trial: 14 days of full access (`TRIAL_DAYS = 14`), no credit card required to start."
+      - "Free Trial: 14 days of full access, no credit card required to start."
       - "Pro Monthly Plan: ₹299/month (India) / $5/month (Global). Supports promo codes at `/checkout`."
       - "Custom Domain Lifetime Option: ₹4,999 (India) / $69 (Global) one-time lifetime access option shown on the pricing page."
       - "Grace Periods: If a payment fails during renewal, Pro access remains active for a 7-day payment grace period while retries occur. If a trial or subscription expires, the dashboard locks while public landing pages, lead capture, and email sequences remain live for a 7-day grace period."
@@ -656,7 +656,7 @@ topics:
       - "Can I customize the Locked PDF unlock popup?"
       - "How long is the PDF OTP code valid?"
     answer: >
-      Locked PDF lets you gate any PDF behind an email verification popup so visitors must verify their email with a 6-digit OTP code before viewing or downloading it in the built-in PDF viewer (`/pdf-viewer/[magnetId]`).
+      Locked PDF lets you gate any PDF behind an email verification popup so visitors must verify their email with a 6-digit OTP code before viewing or downloading it in the built-in PDF viewer.
     steps:
       - step: 1
         title: "Create a Locked PDF funnel"
@@ -688,10 +688,10 @@ topics:
     answer: >
       Funnels includes built-in AI tools powered by Google Gemini to generate complete funnels from a short prompt, suggest high-converting titles, personalize deliverables, and score lead quality automatically.
     details:
-      - "AI Funnel / Lead Magnet Generator (`/api/ai/generate-magnet`): Enter your topic, target audience, format (e.g., Checklist, Video, Guide), and tone to generate a page name, headline, subheadline, CTA button text, benefit bullets, deliverable Markdown outline, accent color, and delivery/follow-up emails."
-      - "AI Title Optimizer (`/api/ai/optimize`): Generates alternative high-converting funnel titles based on your topic."
+      - "AI Funnel / Lead Magnet Generator: Enter your topic, target audience, format (e.g., Checklist, Video, Guide), and tone to generate a page name, headline, subheadline, CTA button text, benefit bullets, deliverable Markdown outline, accent color, and delivery/follow-up emails."
+      - "AI Title Optimizer: Generates alternative high-converting funnel titles based on your topic."
       - "AI Lead Quality Scoring: Automatically scores leads from 0 to 100 into Hot Prospect, Warm Lead, or Standard Lead based on corporate vs. personal email domain, full name, and engagement."
-      - "AI Deliverable Personalization (`/api/ai/personalize-deliverable`): Tailors resource deliverables for individual subscribers."
+      - "AI Deliverable Personalization: Tailors resource deliverables for individual subscribers."
     source: "app/api/ai/generate-magnet/route.ts, app/api/ai/optimize/route.ts, app/api/ai/personalize-deliverable/route.ts"
 
   - id: "templates-and-themes"
@@ -708,7 +708,7 @@ topics:
       Funnels provides 8 built-in responsive templates (`template1` through `template8`) in the Templates section (`/dashboard/templates`) along with flexible Light, Dark, and System-Sync theme modes.
     details:
       - "8 Templates: Preview and switch between 8 layout templates with a live interactive preview before saving."
-      - "Theme Mode: Choose between Light, Dark, or Sync with visitor system preference (`themeMode`)."
+      - "Theme Mode: Choose between Light, Dark, or Sync with visitor system preference."
       - "Brand Customization: Set your business name, primary brand color (with preset swatches or hex picker), highlight intensity slider, and compressed logo upload."
       - "Locked PDF Popup Copy: Customize the wording of the Locked PDF email verification modal from the same Templates/Brand screen."
     source: "app/dashboard/templates/page.tsx"
@@ -750,10 +750,10 @@ topics:
         description: "Go to Workspace Setup / Integration (`/dashboard/integration`) and choose Gmail or Custom SMTP."
       - step: 2
         title: "Connect Gmail or enter SMTP details"
-        description: "Authorize Gmail via Google OAuth2 (`/api/account/gmail/connect`), or enter your SMTP host, port, username, password, and From address."
+        description: "Authorize Gmail via Google OAuth2, or enter your SMTP host, port, username, password, and From address."
       - step: 3
         title: "Test and save"
-        description: "Use the built-in SMTP test tool (`/api/account/smtp/test`) to verify delivery. Credentials and OAuth tokens are encrypted with AES-256 at rest."
+        description: "Use the built-in SMTP test tool to verify delivery. Credentials and OAuth tokens are encrypted with AES-256 at rest."
     source: "app/api/account/gmail/connect/route.ts, app/api/account/smtp/save/route.ts, lib/email.ts"
 
   - id: "ga4-and-meta-pixel"
@@ -792,7 +792,7 @@ topics:
     answer: >
       LinkedIn Comment Automation (`/dashboard/linkedin`) lets you capture leads automatically when people comment a trigger word (such as `"resource"`) on your LinkedIn posts and enroll them in your funnel delivery and follow-up sequence.
     details:
-      - "Webhook Integration: Uses a secure per-account webhook URL and secret (`/api/webhooks/linkedin`) compatible with automation tools like Make.com."
+      - "Webhook Integration: Uses a secure per-account webhook URL and secret compatible with automation tools like Make.com."
       - "Trigger Word & Default Funnel: Configure your trigger keyword (default: `resource`) and map posts to specific funnels."
       - "Lead Source Tracking: Captured contacts appear in your Leads list tagged with source `linkedin-comment`."
     source: "app/dashboard/linkedin/page.tsx, app/api/webhooks/linkedin/route.ts"
